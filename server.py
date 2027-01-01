@@ -315,6 +315,72 @@ class PS5FtpClient:
         ftp.login()
         return ftp
 
+    def _chmod_777(self, ftp: ftplib.FTP, remote_path: str) -> None:
+        try:
+            ftp.sendcmd(f"SITE CHMOD 777 {remote_path}")
+        except Exception:
+            pass
+
+    def _list_dir(self, ftp: ftplib.FTP, remote_dir: str) -> list[dict]:
+        lines: list[str] = []
+        try:
+            ftp.cwd(remote_dir)
+            ftp.retrlines("LIST", lines.append)
+        except ftplib.error_perm:
+            return []
+        out = []
+        for line in lines:
+            parts = line.split(None, 8)
+            if len(parts) < 9 or parts[8] in (".", ".."):
+                continue
+            out.append({"name": parts[8], "is_dir": parts[0].startswith("d")})
+        return out
+
+    def clean_residuals(self) -> dict:
+        """Remove arquivos .part/.tmp incompletos que causam erro CE-107880-4."""
+        ftp = self._connect()
+        removed = []
+        try:
+            for base in ("/data/homebrew", "/data/pkg"):
+                for entry in self._list_dir(ftp, base):
+                    name = entry["name"]
+                    if not entry["is_dir"] and (name.endswith(".part") or name.endswith(".tmp")):
+                        target = f"{base}/{name}"
+                        try:
+                            ftp.delete(target)
+                            removed.append(target)
+                        except ftplib.error_reply as exc:
+                            if str(exc).startswith("226"):
+                                removed.append(target)
+                        except Exception:
+                            pass
+            return {"ok": True, "removed": removed}
+        finally:
+            try:
+                ftp.quit()
+            except Exception:
+                pass
+
+    def fix_homebrew_permissions(self) -> dict:
+        """Aplica CHMOD 777 nos itens de /data/homebrew para evitar erros CE-100005-6."""
+        ftp = self._connect()
+        fixed = 0
+        try:
+            for entry in self._list_dir(ftp, "/data/homebrew"):
+                target = f"/data/homebrew/{entry['name']}"
+                self._chmod_777(ftp, target)
+                fixed += 1
+                if entry["is_dir"]:
+                    for sub in self._list_dir(ftp, target):
+                        self._chmod_777(ftp, f"{target}/{sub['name']}")
+                        fixed += 1
+            return {"ok": True, "fixed": fixed}
+        finally:
+            try:
+                ftp.quit()
+            except Exception:
+                pass
+
     def _ensure_dir(self, ftp: ftplib.FTP, remote_dir: str) -> None:
         cur = ""
         for part in remote_dir.split("/"):
@@ -323,6 +389,7 @@ class PS5FtpClient:
             cur += f"/{part}"
             try:
                 ftp.mkd(cur)
+                self._chmod_777(ftp, cur)
             except ftplib.error_perm:
                 pass
             except ftplib.error_reply as exc:
@@ -340,6 +407,7 @@ class PS5FtpClient:
                 except ftplib.error_reply as exc:
                     if not str(exc).startswith("226"):
                         raise
+            self._chmod_777(ftp, rpath)
             return rpath
         finally:
             try:
@@ -364,18 +432,42 @@ class PS5FtpClient:
                         continue
                     lpath = Path(root) / fname
                     rpath = posixpath.join(rdir, fname)
-                    with open(lpath, "rb") as fp:
+                    for attempt in range(2):
                         try:
-                            ftp.storbinary(f"STOR {rpath}", fp, blocksize=65536)
-                        except ftplib.error_reply as exc:
-                            if not str(exc).startswith("226"):
+                            with open(lpath, "rb") as fp:
+                                try:
+                                    ftp.storbinary(f"STOR {rpath}", fp, blocksize=65536)
+                                except ftplib.error_reply as exc:
+                                    if not str(exc).startswith("226"):
+                                        raise
+                            self._chmod_777(ftp, rpath)
+                            break
+                        except Exception:
+                            if attempt == 1:
                                 raise
+                            ftp = self._connect()
             return remote_root
         finally:
             try:
                 ftp.quit()
             except Exception:
                 pass
+
+
+def validate_dump_folder(folder: Path) -> None:
+    """Valida integridade básica de dumps de jogos PS5 antes de enviar ao console."""
+    has_eboot = (folder / "eboot.bin").is_file()
+    sce_sys = folder / "sce_sys"
+    if has_eboot or sce_sys.is_dir():
+        param = sce_sys / "param.json"
+        if not param.is_file():
+            raise ValueError(
+                "Dump incompleto: pasta sce_sys/param.json ausente (pode causar CE-100005-6 / CE-107880-4)."
+            )
+        try:
+            json.loads(param.read_text(encoding="utf-8"))
+        except Exception:
+            raise ValueError("Dump corrompido: sce_sys/param.json inválido.")
 
 
 def run_download_job(
@@ -387,38 +479,52 @@ def run_download_job(
     ps5_ftp_port: int = 2121,
     ps5_elf_port: int = 9021,
     install_on_ps5: bool = False,
+    fallback_urls: list[str] | None = None,
 ) -> None:
-    target_url = normalize_download_url(url, resolve_github=True)
-    try:
-        probe_req = urllib.request.Request(
-            target_url,
-            method="GET",
-            headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
-        )
-        with urllib.request.urlopen(probe_req, timeout=20) as resp:
-            headers = {k.lower(): v for k, v in resp.headers.items()}
-            final_url = resp.geturl()
-            content_type = headers.get("content-type", "").lower()
-            if "text/html" in content_type:
-                raise ValueError(
-                    "O servidor retornou uma página HTML em vez do arquivo direto (link expirado ou requer navegador)."
-                )
-            supports_range = resp.status == 206 or "bytes" in headers.get("accept-ranges", "").lower()
-            total_bytes = 0
-            cr = headers.get("content-range", "")
-            if "/" in cr:
-                try:
-                    total_bytes = int(cr.split("/")[-1])
-                except ValueError:
-                    total_bytes = 0
-            elif headers.get("content-length"):
-                try:
-                    total_bytes = int(headers["content-length"])
-                except ValueError:
-                    total_bytes = 0
+    candidates = [url] + [u for u in (fallback_urls or []) if u and u != url]
+    last_error = None
+    dest_path = None
 
-            filename = infer_filename(final_url, headers, custom_name)
-            dest_path = DOWNLOADS_DIR / filename
+    try:
+        for idx, cand_url in enumerate(candidates):
+            target_url = normalize_download_url(cand_url, resolve_github=True)
+            try:
+                probe_req = urllib.request.Request(
+                    target_url,
+                    method="GET",
+                    headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
+                )
+                with urllib.request.urlopen(probe_req, timeout=20) as resp:
+                    headers = {k.lower(): v for k, v in resp.headers.items()}
+                    final_url = resp.geturl()
+                    content_type = headers.get("content-type", "").lower()
+                    if "text/html" in content_type:
+                        raise ValueError(
+                            "O servidor retornou uma página HTML em vez do arquivo direto (link expirado ou requer navegador)."
+                        )
+                    supports_range = resp.status == 206 or "bytes" in headers.get("accept-ranges", "").lower()
+                    total_bytes = 0
+                    cr = headers.get("content-range", "")
+                    if "/" in cr:
+                        try:
+                            total_bytes = int(cr.split("/")[-1])
+                        except ValueError:
+                            total_bytes = 0
+                    elif headers.get("content-length"):
+                        try:
+                            total_bytes = int(headers["content-length"])
+                        except ValueError:
+                            total_bytes = 0
+
+                    filename = infer_filename(final_url, headers, custom_name)
+                    dest_path = DOWNLOADS_DIR / filename
+                    break
+            except Exception as exc:
+                last_error = exc
+                if idx == len(candidates) - 1:
+                    raise
+                with DOWNLOAD_LOCK:
+                    DOWNLOAD_JOBS[job_id]["note"] = f"Fonte {idx + 1} falhou; tentando próximo mirror..."
 
         with DOWNLOAD_LOCK:
             job = DOWNLOAD_JOBS[job_id]
@@ -547,9 +653,10 @@ def run_download_job(
                 installed_target = f"Payload enviado para {ps5_ip}:{ps5_elf_port}"
             elif extracted_path:
                 unwrapped = unwrap_single_subdir(Path(extracted_path))
+                validate_dump_folder(unwrapped)
                 ftp_client = PS5FtpClient(ps5_ip, ps5_ftp_port)
                 remote_dir = ftp_client.upload_folder(unwrapped, unwrapped.name)
-                installed_target = f"Instalado no PS5 em {remote_dir}"
+                installed_target = f"Instalado no PS5 em {remote_dir} (CHMOD 777)"
             else:
                 ftp_client = PS5FtpClient(ps5_ip, ps5_ftp_port)
                 remote_dir = "/data/pkg" if suffix in (".pkg", ".ffpkg") else "/data/homebrew"
@@ -1014,6 +1121,7 @@ class SansaraHandler(BaseHTTPRequestHandler):
                 ps5_ip = str(payload.get("ps5Ip", "")).strip()
                 ps5_ftp_port = int(payload.get("ftpPort", 2121))
                 ps5_elf_port = int(payload.get("elfPort", 9021))
+                fallback_urls = [str(u).strip() for u in (payload.get("fallbackUrls") or []) if str(u).strip()]
 
                 if not url:
                     self._send_json({"ok": False, "error": "URL obrigatória"}, HTTPStatus.BAD_REQUEST)
@@ -1038,7 +1146,7 @@ class SansaraHandler(BaseHTTPRequestHandler):
 
                 t = threading.Thread(
                     target=run_download_job,
-                    args=(job_id, url, custom_name, auto_extract, ps5_ip, ps5_ftp_port, ps5_elf_port, install_on_ps5),
+                    args=(job_id, url, custom_name, auto_extract, ps5_ip, ps5_ftp_port, ps5_elf_port, install_on_ps5, fallback_urls),
                     daemon=True,
                 )
                 t.start()
@@ -1085,6 +1193,20 @@ class SansaraHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/sources/refresh":
                 self._send_json(refresh_sources_direct())
+                return
+
+            if parsed.path == "/api/ps5/clean-residuals":
+                payload = self._read_json_body()
+                ps5_ip = str(payload.get("ps5Ip", "")).strip()
+                ftp_port = int(payload.get("ftpPort", 2121))
+                self._send_json(PS5FtpClient(ps5_ip, ftp_port).clean_residuals())
+                return
+
+            if parsed.path == "/api/ps5/fix-permissions":
+                payload = self._read_json_body()
+                ps5_ip = str(payload.get("ps5Ip", "")).strip()
+                ftp_port = int(payload.get("ftpPort", 2121))
+                self._send_json(PS5FtpClient(ps5_ip, ftp_port).fix_homebrew_permissions())
                 return
 
             if parsed.path == "/api/system/diagnose":

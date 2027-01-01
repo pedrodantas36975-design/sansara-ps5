@@ -701,11 +701,15 @@ async function installOnPs5(itemId, mirrorIndex = 0) {
   await saveCatalog();
 
   try {
+    const fallbackUrls = (item.mirrors || [])
+      .filter((_, idx) => idx !== mirrorIndex)
+      .map((m) => m.url);
     const resp = await fetch("/api/ps5/install-url", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: mirror.url,
+        fallbackUrls,
         ps5Ip: ip,
         autoExtract: true,
       }),
@@ -810,11 +814,15 @@ async function startSmartDownload(itemId, mirrorIndex = 0, forceBrowser = false)
   }
 
   try {
+    const fallbackUrls = (item.mirrors || [])
+      .filter((_, idx) => idx !== mirrorIndex)
+      .map((m) => m.url);
     const resp = await fetch("/api/download/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: mirror.url,
+        fallbackUrls,
         autoExtract: true,
       }),
     });
@@ -1110,31 +1118,72 @@ function openDetailModal(id) {
 
 function openTroubleshootModal() {
   document.getElementById("ps5IpInput").value = state.ps5Ip || "";
+  const getIpOrWarn = () => {
+    const ip = document.getElementById("ps5IpInput").value.trim() || state.ps5Ip;
+    if (!ip) showToast("Informe o IP do PS5 ou clique em Achar PS5.");
+    return ip;
+  };
   const troubles = [
     {
-      title: "📦 Erro de FTP 226 / Pasta dentro de pasta / Arquivo .zip ou .7z",
-      body: "O Sansara já resolve isso sozinho ao clicar em '🚀 Instalar': ele extrai automaticamente, remove pastas duplicadas (ex: __MACOSX ou pasta raiz extra) e trata o erro 226 do servidor FTP do PS5 enviando direto para /data/homebrew.",
-      actions: [],
-    },
-    {
-      title: "🎮 Jogo ou App dá erro ao abrir / Cadeado / CE-108255-1",
-      body: "Motivos mais comuns: 1) O etaHEN/kstuff não foi ativado após reiniciar o PS5. 2) O arquivo .pkg/.ffpkg precisa ser convertido para pasta ShadowMount+ usando o PKG Folderizer.",
+      title: "CE-107880-4 — Instalação travada ou manifesto residual no PS5",
+      body: "Ocorre quando uma instalação anterior caiu no meio e deixou arquivos .part/.tmp ou pasta quebrada em /data/homebrew ou /data/pkg. A Sansara já usa envio com retry automático e evita esse bloqueio.",
       actions: [
-        { label: "⚡ Instalar etaHEN", action: () => { closeModal("troubleshootModal"); state.search = "etaHEN"; document.getElementById("searchInput").value = "etaHEN"; renderAll(); } },
-        { label: "🛠️ Ver PKG Folderizer", action: () => { closeModal("troubleshootModal"); state.search = "Folderizer"; document.getElementById("searchInput").value = "Folderizer"; renderAll(); } },
+        {
+          label: "Limpar resíduos (.part/.tmp) no PS5",
+          action: async () => {
+            const ip = getIpOrWarn();
+            if (!ip) return;
+            const r = await fetch("/api/ps5/clean-residuals", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ps5Ip: ip }),
+            });
+            const d = await r.json();
+            showToast(d.ok ? `Limpeza concluída: ${d.removed.length} arquivo(s) removido(s).` : d.error || "Erro ao limpar.");
+          },
+        },
       ],
     },
     {
-      title: "🐢 Download lento ou link do Google Drive / GitHub não baixa direto",
-      body: "O Sansara converte links do Google Drive e resolve automaticamente o último arquivo de páginas /releases do GitHub. Use '🏆 Testar Melhores Fontes' para achar o servidor mais rápido e baixe com 4 conexões paralelas.",
+      title: "CE-100005-6 — Erro de leitura, permissões FTP ou dump sem param.json",
+      body: "Acontece quando eboot.bin/.prx ficam sem permissão de execução (CHMOD 777), quando falta sce_sys/param.json ou quando o USB não está em exFAT 64 KB. A Sansara valida sce_sys/param.json antes de enviar e aplica CHMOD 777 automaticamente.",
       actions: [
-        { label: "🏆 Testar Todos os Links", action: () => { closeModal("troubleshootModal"); benchmarkAllVisible(); } },
+        {
+          label: "Aplicar CHMOD 777 em /data/homebrew",
+          action: async () => {
+            const ip = getIpOrWarn();
+            if (!ip) return;
+            const r = await fetch("/api/ps5/fix-permissions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ps5Ip: ip }),
+            });
+            const d = await r.json();
+            showToast(d.ok ? `Permissões 777 aplicadas em ${d.fixed} itens.` : d.error || "Erro ao aplicar CHMOD.");
+          },
+        },
       ],
     },
     {
-      title: "💾 Pendrive USB não aceita jogo maior que 4 GB",
-      body: "Pendrives em FAT32 bloqueiam arquivos acima de 4 GB. Com o Sansara você nem precisa de pendrive: clique em '🚀 Instalar' para enviar direto pela rede Wi-Fi/Cabo para o PS5, ou formate o pendrive em exFAT.",
+      title: "CE-108255-1 — Jogo fecha ao abrir, tela preta ou cadeado",
+      body: "Indica que o kstuff/etaHEN não foi ativado após reiniciar o PS5, está desatualizado para o seu firmware, ou o jogo exige backport/PKG Folderizer (ShadowMount+).",
+      actions: [
+        { label: "Buscar etaHEN", action: () => { closeModal("troubleshootModal"); state.search = "etaHEN"; document.getElementById("searchInput").value = "etaHEN"; renderAll(); } },
+        { label: "Buscar kstuff", action: () => { closeModal("troubleshootModal"); state.search = "kstuff"; document.getElementById("searchInput").value = "kstuff"; renderAll(); } },
+        { label: "Buscar PKG Folderizer", action: () => { closeModal("troubleshootModal"); state.search = "Folderizer"; document.getElementById("searchInput").value = "Folderizer"; renderAll(); } },
+      ],
+    },
+    {
+      title: "Erro de FTP 226 / Pasta duplicada / Arquivo .zip, .7z ou .rar",
+      body: "A Sansara extrai automaticamente .zip/.7z/.rar, remove lixo do sistema (__MACOSX, .DS_Store), desembrulha subpastas duplicadas e trata a resposta 226 do servidor FTP do PS5.",
       actions: [],
+    },
+    {
+      title: "Link expirado, página HTML falsa ou download lento",
+      body: "Se o primeiro mirror falhar ou retornar página HTML em vez do arquivo, a Sansara pula automaticamente para o próximo mirror do item e baixa com até 4 conexões paralelas.",
+      actions: [
+        { label: "Testar todas as fontes visíveis", action: () => { closeModal("troubleshootModal"); benchmarkAllVisible(); } },
+      ],
     },
   ];
 
