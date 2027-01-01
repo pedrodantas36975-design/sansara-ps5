@@ -151,8 +151,89 @@ def normalize_download_url(url: str, resolve_github: bool = False) -> str:
     return url
 
 
+DEAD_HTML_MARKERS = (
+    "this content does not exist",
+    "content not found",
+    "file not found",
+    "does not exist",
+    "has been deleted",
+    "has been removed",
+    "no longer available",
+    "link expired",
+    "file was deleted",
+)
+
+
+def resolve_gofile_url(url: str) -> tuple[str, dict, bool, str]:
+    """Resolve link do Gofile via API pública. Retorna (url_direta, headers, is_dead, reason)."""
+    m = re.search(r"gofile\.io/d/([a-zA-Z0-9_-]+)", url)
+    if not m:
+        return url, {}, False, ""
+    content_id = m.group(1)
+    try:
+        acc_req = urllib.request.Request(
+            "https://api.gofile.io/accounts",
+            data=b"{}",
+            headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(acc_req, timeout=6) as r:
+            acc = json.loads(r.read().decode("utf-8"))
+        token = (acc.get("data") or {}).get("token")
+        if not token:
+            return url, {}, False, ""
+
+        c_req = urllib.request.Request(
+            f"https://api.gofile.io/contents/{content_id}?wt=4fd6sg89d7s6",
+            headers={"User-Agent": USER_AGENT, "Authorization": f"Bearer {token}"},
+        )
+        with urllib.request.urlopen(c_req, timeout=6) as r2:
+            cdata = json.loads(r2.read().decode("utf-8"))
+        if cdata.get("status") != "ok":
+            return url, {}, True, "Gofile: conteúdo removido ou inexistente"
+        children = (cdata.get("data") or {}).get("children") or {}
+        for child in children.values():
+            if isinstance(child, dict) and child.get("link"):
+                return child["link"], {"Cookie": f"accountToken={token}"}, False, ""
+        return url, {}, True, "Gofile: pasta vazia"
+    except urllib.error.HTTPError as err:
+        if err.code in (404, 410):
+            return url, {}, True, f"Gofile HTTP {err.code}"
+        return url, {}, False, ""
+    except Exception:
+        return url, {}, False, ""
+
+
+def resolve_mediafire_url(url: str) -> tuple[str, dict, bool, str]:
+    if "mediafire.com" not in url.lower():
+        return url, {}, False, ""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            html = r.read(65536).decode("utf-8", errors="ignore")
+        low = html.lower()
+        if "invalid or deleted file" in low or "file removed" in low:
+            return url, {}, True, "MediaFire: arquivo removido"
+        m = re.search(r'href="(https://download\d*\.mediafire\.com/[^"]+)"', html)
+        if m:
+            return m.group(1), {}, False, ""
+    except Exception:
+        pass
+    return url, {}, False, ""
+
+
+def resolve_hoster_direct(url: str, resolve_github: bool = False) -> tuple[str, dict, bool, str]:
+    """Tenta resolver links de hosters para URL direta e detecta links mortos."""
+    u = normalize_download_url(url, resolve_github=resolve_github)
+    if "gofile.io/d/" in u.lower():
+        return resolve_gofile_url(u)
+    if "mediafire.com" in u.lower():
+        return resolve_mediafire_url(u)
+    return u, {}, False, ""
+
+
 def probe_single_url(url: str) -> dict:
-    """Testa latência, status HTTP, suporte a Range e velocidade real de um link."""
+    """Testa latência, status HTTP, suporte a Range, links mortos e velocidade real."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         return {
@@ -167,13 +248,23 @@ def probe_single_url(url: str) -> dict:
             "error": "URL inválida (use http/https)",
         }
 
-    test_url = normalize_download_url(url, resolve_github=False)
     t0 = time.perf_counter()
-    req = urllib.request.Request(
-        test_url,
-        method="GET",
-        headers={"User-Agent": USER_AGENT, "Range": "bytes=0-262143"},
-    )
+    test_url, extra_headers, is_dead, dead_reason = resolve_hoster_direct(url, resolve_github=False)
+    if is_dead:
+        return {
+            "url": url,
+            "ok": False,
+            "status": 404,
+            "latencyMs": int((time.perf_counter() - t0) * 1000),
+            "speedKbps": 0,
+            "resumable": False,
+            "sizeBytes": 0,
+            "score": 0,
+            "error": dead_reason or "Arquivo removido",
+        }
+
+    req_headers = {"User-Agent": USER_AGENT, "Range": "bytes=0-262143", **extra_headers}
+    req = urllib.request.Request(test_url, method="GET", headers=req_headers)
     try:
         with urllib.request.urlopen(req, timeout=7) as resp:
             latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -200,8 +291,22 @@ def probe_single_url(url: str) -> dict:
             read_elapsed = max(time.perf_counter() - t_read, 0.005)
             speed_kbps = round((len(chunk) / 1024.0) / read_elapsed, 1)
 
-            content_type = headers.get("content-type", "")
-            is_html_page = "text/html" in content_type.lower() and not test_url.endswith("/releases")
+            content_type = headers.get("content-type", "").lower()
+            is_html_page = "text/html" in content_type and not test_url.endswith("/releases")
+            if is_html_page:
+                preview = chunk[:16384].decode("utf-8", errors="ignore").lower()
+                if any(marker in preview for marker in DEAD_HTML_MARKERS):
+                    return {
+                        "url": url,
+                        "ok": False,
+                        "status": 404,
+                        "latencyMs": latency_ms,
+                        "speedKbps": 0,
+                        "resumable": False,
+                        "sizeBytes": 0,
+                        "score": 0,
+                        "error": "Arquivo removido ou expirado no hoster",
+                    }
 
             score = 1000.0
             score += min(speed_kbps, 20000) * 0.25
@@ -209,7 +314,7 @@ def probe_single_url(url: str) -> dict:
             if resumable:
                 score += 250
             if not is_html_page:
-                score += 150
+                score += 300
 
             return {
                 "url": url,
@@ -565,7 +670,7 @@ def validate_dump_folder(folder: Path) -> None:
 
 def _mirror_priority(u: str) -> int:
     low = u.lower()
-    if any(k in low for k in ("github.com", "githubusercontent.com", "pixeldrain.com", "drive.google.com")):
+    if any(k in low for k in ("github.com", "githubusercontent.com", "gofile.io", "pixeldrain.com", "mediafire.com", "drive.google.com")):
         return 0
     if re.search(r"\.(pkg|ffpkg|ffpfsc|elf|bin|zip|7z|rar)(\?|$)", low):
         return 1
@@ -584,30 +689,40 @@ def run_download_job(
     fallback_urls: list[str] | None = None,
 ) -> None:
     raw_candidates = [url] + [u for u in (fallback_urls or []) if u and u != url]
-    candidates = sorted(raw_candidates, key=_mirror_priority)[:5]
+    candidates = sorted(raw_candidates, key=_mirror_priority)[:10]
     dest_path = None
-    all_html_or_blocked = True
+    extra_headers: dict = {}
+    alive_browser_urls: list[str] = []
+    found_direct = False
 
     try:
         for idx, cand_url in enumerate(candidates):
             if DOWNLOAD_JOBS[job_id].get("cancelled"):
                 return
-            target_url = normalize_download_url(cand_url, resolve_github=True)
             with DOWNLOAD_LOCK:
                 DOWNLOAD_JOBS[job_id]["note"] = f"Verificando fonte {idx + 1} de {len(candidates)}..."
+            target_url, extra_headers, is_dead, dead_reason = resolve_hoster_direct(cand_url, resolve_github=True)
+            if is_dead:
+                log_event("INFO", "DOWNLOAD", f"Ignorando link morto: {cand_url} ({dead_reason})")
+                continue
             try:
                 probe_req = urllib.request.Request(
                     target_url,
                     method="GET",
-                    headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
+                    headers={"User-Agent": USER_AGENT, "Range": "bytes=0-4095", **extra_headers},
                 )
                 with urllib.request.urlopen(probe_req, timeout=6) as resp:
                     headers = {k.lower(): v for k, v in resp.headers.items()}
                     final_url = resp.geturl()
                     content_type = headers.get("content-type", "").lower()
                     if "text/html" in content_type:
+                        preview = resp.read(16384).decode("utf-8", errors="ignore").lower()
+                        if any(m in preview for m in DEAD_HTML_MARKERS):
+                            log_event("INFO", "DOWNLOAD", f"Ignorando página morta: {cand_url}")
+                            continue
+                        alive_browser_urls.append(cand_url)
                         raise ValueError("Página HTML do hoster (não é link direto).")
-                    all_html_or_blocked = False
+                    found_direct = True
                     supports_range = resp.status == 206 or "bytes" in headers.get("accept-ranges", "").lower()
                     total_bytes = 0
                     cr = headers.get("content-range", "")
@@ -628,14 +743,18 @@ def run_download_job(
                         DOWNLOAD_JOBS[job_id]["note"] = ""
                     break
             except Exception as exc:
-                if idx == len(candidates) - 1:
-                    if all_html_or_blocked:
-                        with DOWNLOAD_LOCK:
-                            DOWNLOAD_JOBS[job_id]["status"] = "needs_browser"
-                            DOWNLOAD_JOBS[job_id]["browserUrl"] = raw_candidates[0]
-                            DOWNLOAD_JOBS[job_id]["error"] = "Este hoster exige abrir no navegador para baixar."
-                        return
-                    raise exc
+                log_event("WARN", "DOWNLOAD", f"Fonte {idx + 1} falhou ({cand_url}): {exc}")
+
+        if not found_direct:
+            with DOWNLOAD_LOCK:
+                if alive_browser_urls:
+                    DOWNLOAD_JOBS[job_id]["status"] = "needs_browser"
+                    DOWNLOAD_JOBS[job_id]["browserUrl"] = alive_browser_urls[0]
+                    DOWNLOAD_JOBS[job_id]["error"] = "Hoster exige abrir no navegador (link vivo selecionado)."
+                else:
+                    DOWNLOAD_JOBS[job_id]["status"] = "error"
+                    DOWNLOAD_JOBS[job_id]["error"] = "Todas as fontes testadas estão offline ou foram removidas."
+            return
 
         with DOWNLOAD_LOCK:
             job = DOWNLOAD_JOBS[job_id]
@@ -670,6 +789,7 @@ def run_download_job(
                     headers={
                         "User-Agent": USER_AGENT,
                         "Range": f"bytes={byte_start}-{byte_end}",
+                        **extra_headers,
                     },
                 )
                 with urllib.request.urlopen(req_part, timeout=30) as part_resp:
@@ -702,7 +822,7 @@ def run_download_job(
         else:
             with DOWNLOAD_LOCK:
                 DOWNLOAD_JOBS[job_id]["threadsUsed"] = 1
-            req_single = urllib.request.Request(final_url, headers={"User-Agent": USER_AGENT})
+            req_single = urllib.request.Request(final_url, headers={"User-Agent": USER_AGENT, **extra_headers})
             with urllib.request.urlopen(req_single, timeout=30) as resp:
                 if not total_bytes and resp.headers.get("Content-Length"):
                     try:
@@ -1156,7 +1276,9 @@ def refresh_sources_direct() -> dict:
 
 def _normalize_title_key(title: str) -> str:
     t = title.lower()
+    t = re.sub(r"['’]s\b", "s", t)
     t = re.sub(r"[™®©:'’\-–—_.,!?()\[\]]+", " ", t)
+    t = re.sub(r"\b(digital|deluxe|standard|complete|goty|game of the year|edition|ps5)\b", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
     return t
 
@@ -1168,6 +1290,8 @@ def search_synced_sources(query: str = "", source_name: str = "", limit: int = 6
     src_filter = source_name.strip().lower()
 
     grouped: dict[str, dict] = {}
+    tid_to_key: dict[str, str] = {}
+
     for it in SOURCES_CACHE:
         if src_filter and src_filter != "all" and it["sourceName"].lower() != src_filter:
             continue
@@ -1176,12 +1300,15 @@ def search_synced_sources(query: str = "", source_name: str = "", limit: int = 6
             if q not in hay:
                 continue
 
-        key = _normalize_title_key(it["title"])
+        tid = (it.get("titleId") or "").strip().upper()
+        norm_key = _normalize_title_key(it["title"])
+        key = tid_to_key.get(tid, norm_key) if tid else norm_key
+
         if key not in grouped:
             grouped[key] = {
                 "id": it["id"],
                 "titleId": it["titleId"],
-                "titleIds": [it["titleId"]] if it["titleId"] else [],
+                "titleIds": [tid] if tid else [],
                 "title": it["title"],
                 "version": it["version"],
                 "category": it["category"],
@@ -1194,15 +1321,12 @@ def search_synced_sources(query: str = "", source_name: str = "", limit: int = 6
                 "mirrors": [],
                 "_seenUrls": set(),
             }
-            if len(grouped) >= limit:
-                # Continua preenchendo mirrors apenas dos grupos já abertos
-                pass
+        if tid:
+            tid_to_key[tid] = key
 
-        entry = grouped.get(key)
-        if not entry:
-            continue
-        if it["titleId"] and it["titleId"] not in entry["titleIds"]:
-            entry["titleIds"].append(it["titleId"])
+        entry = grouped[key]
+        if tid and tid not in entry["titleIds"]:
+            entry["titleIds"].append(tid)
         if it["sourceName"] not in entry["sources"]:
             entry["sources"].append(it["sourceName"])
         if not entry["posterUrl"] and it["posterUrl"]:
@@ -1213,7 +1337,7 @@ def search_synced_sources(query: str = "", source_name: str = "", limit: int = 6
             u = m.get("url", "")
             if u and u not in entry["_seenUrls"]:
                 entry["_seenUrls"].add(u)
-                prefix = f"{it['sourceName']}" + (f" ({it['titleId']})" if it["titleId"] else "")
+                prefix = f"{it['sourceName']}" + (f" ({tid})" if tid else "")
                 entry["mirrors"].append({"label": f"{prefix} — {m.get('label', 'Link')}", "url": u})
 
     items_out = []
