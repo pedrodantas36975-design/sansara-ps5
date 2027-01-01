@@ -18,7 +18,7 @@ const state = {
   search: "",
   ps5Firmware: "all",
   ps5Ip: "",
-  viewMode: "grid",
+  viewMode: "list",
   heroIndex: 0,
   serverMode: false,
   benchmarks: {},
@@ -55,10 +55,12 @@ function savePrefs() {
 
 function applyInterfaceMode() {
   document.body.classList.toggle("advanced-mode", state.advancedMode);
-  const btn = document.getElementById("btnModeToggle");
-  if (btn) btn.textContent = state.advancedMode ? "Modo Básico" : "Modo Avançado";
+  const lbl = document.getElementById("modeToggleLabel");
+  if (lbl) lbl.textContent = state.advancedMode ? "Modo básico" : "Modo avançado";
   const btn2 = document.getElementById("btnSettingsMode");
-  if (btn2) btn2.textContent = state.advancedMode ? "Voltar ao Modo Básico" : "Entrar no Modo Avançado";
+  if (btn2) btn2.textContent = state.advancedMode ? "Voltar ao modo básico" : "Entrar no modo avançado";
+  const ps5Lbl = document.getElementById("sidebarPs5Label");
+  if (ps5Lbl) ps5Lbl.textContent = state.ps5Ip ? state.ps5Ip : "Não configurado";
 }
 
 function detectHost(url) {
@@ -326,15 +328,15 @@ function renderQuickBar() {
   chipsEl.innerHTML = entries
     .map(
       (entry) => `
-      <button class="chip-btn ${state.activeCategory === entry.id ? "active" : ""}" data-cat="${escapeHtml(entry.id)}">
+      <button class="nav-item ${state.activeCategory === entry.id ? "active" : ""}" data-cat="${escapeHtml(entry.id)}">
         <span>${escapeHtml(entry.name)}</span>
-        <span class="chip-count">${entry.count}</span>
+        <span class="nav-count">${entry.count}</span>
       </button>
     `
     )
     .join("");
 
-  chipsEl.querySelectorAll(".chip-btn").forEach((btn) => {
+  chipsEl.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", async () => {
       state.activeCategory = btn.dataset.cat;
       if (state.activeCategory === "ps5-sources") {
@@ -343,6 +345,9 @@ function renderQuickBar() {
       renderAll();
     });
   });
+
+  const ps5Lbl = document.getElementById("sidebarPs5Label");
+  if (ps5Lbl) ps5Lbl.textContent = state.ps5Ip ? state.ps5Ip : "Não configurado";
 
   const tagCounts = {};
   items.forEach((it) => {
@@ -537,19 +542,19 @@ function renderCatalog() {
     filtered = getFilteredItems();
   }
 
-  let titleText = "Catálogo";
+  let titleText = "Todos os itens";
   if (state.activeCategory === "favorites") titleText = "Favoritos";
-  else if (state.activeCategory === "ps5-sources") titleText = `Fontes do PS5 (${state.ps5SourcesTotal})`;
+  else if (state.activeCategory === "ps5-sources") titleText = `Catálogo de jogos`;
   else if (state.activeCategory !== "all") {
     const cat = getCategoryMeta(state.activeCategory);
     titleText = cat.name;
   }
-  if (state.activeTag) titleText += ` • #${state.activeTag}`;
+  if (state.activeTag) titleText += ` — #${state.activeTag}`;
 
   document.getElementById("viewTitle").textContent = titleText;
   document.getElementById("resultCount").textContent = `${filtered.length}`;
 
-  grid.classList.toggle("list-view", state.viewMode === "list");
+  grid.classList.toggle("grid-view", state.viewMode === "grid");
 
   if (!filtered.length) {
     grid.innerHTML = "";
@@ -566,49 +571,45 @@ function renderCatalog() {
       const { mirror: bestMirror, index: bestIdx, bench } = getBestMirrorForItem(item);
       const primaryHost = bestMirror?.host || detectHost(bestMirror?.url);
       const compatible = isFirmwareCompatible(item.firmware, state.ps5Firmware);
-      const codeLabel = item.tags?.find((t) => /^PPSA|^CUSA/i.test(t)) || cat.name.toUpperCase();
+      const initials = (item.title || "S").slice(0, 2).toUpperCase();
 
       let benchBadge = "";
       if (bench) {
         if (bench.ok) {
-          const spd = bench.speedKbps ? ` • ${formatSpeed(bench.speedKbps)}` : "";
-          benchBadge = `<span class="meta-tag best">Online ${bench.latencyMs}ms${spd}</span>`;
+          const spd = bench.speedKbps ? ` ${formatSpeed(bench.speedKbps)}` : "";
+          benchBadge = `<span class="meta-pill ok">Online ${bench.latencyMs}ms${spd}</span>`;
         } else {
-          benchBadge = `<span class="meta-tag" style="color:var(--erro)">Offline</span>`;
+          benchBadge = `<span class="meta-pill err">Offline</span>`;
         }
       }
 
       return `
-      <article class="item-card ${!compatible ? "incompatible" : ""}" data-open-id="${escapeHtml(item.id)}">
-        <div class="card-cover ${item.cover ? "has-img" : ""}" style="${bgStyle}">
-          ${!item.cover ? `<div class="card-cover-code">${escapeHtml(codeLabel)}</div>` : ""}
-          <div class="card-top-badges">
-            <div style="display:flex; gap:5px;">
-              <span class="pill">${escapeHtml(item.version || cat.name)}</span>
-              ${!compatible ? `<span class="pill pill-warn">FW incompatível</span>` : ""}
-            </div>
-            <button class="fav-btn ${item.favorite ? "active" : ""}" data-fav-id="${escapeHtml(item.id)}" title="Favoritar">
-              ${item.favorite ? "★" : "☆"}
-            </button>
+      <div class="item-row ${!compatible ? "incompatible" : ""}" data-open-id="${escapeHtml(item.id)}">
+        <div class="item-row-left">
+          <div class="item-thumb" style="${bgStyle}">
+            ${!item.cover ? escapeHtml(initials) : ""}
+          </div>
+          <div class="item-info">
+            <div class="item-title">${escapeHtml(item.title)}</div>
+            <div class="item-sub">${escapeHtml(item.subtitle || cat.name)}</div>
           </div>
         </div>
-        <div class="card-body">
-          <div class="card-title">${escapeHtml(item.title)}</div>
-          <div class="card-sub">${escapeHtml(item.subtitle || "Clique para ver detalhes e fontes.")}</div>
-          <div class="card-meta-row">
-            <span class="meta-tag">${escapeHtml(cat.name)}</span>
-            ${item.firmware && item.firmware !== "Todos" ? `<span class="meta-tag">FW ${escapeHtml(item.firmware)}</span>` : ""}
-            ${primaryHost ? `<span class="meta-tag">${escapeHtml(primaryHost)}</span>` : ""}
-            ${(item.mirrors || []).length > 1 ? `<span class="meta-tag">${item.mirrors.length} fontes</span>` : ""}
-            ${benchBadge}
-          </div>
-          <div class="card-actions">
-            <button class="btn btn-sm btn-primary" data-install-id="${escapeHtml(item.id)}" data-idx="${bestIdx}">Instalar</button>
-            <button class="btn btn-sm btn-ghost" data-dl-id="${escapeHtml(item.id)}" data-idx="${bestIdx}">Baixar</button>
-            <button class="btn btn-sm btn-ghost" data-bench-id="${escapeHtml(item.id)}" title="Testar melhor fonte">Testar</button>
-          </div>
+        <div class="item-meta">
+          ${item.size ? `<span class="meta-pill">${escapeHtml(item.size)}</span>` : ""}
+          ${item.version ? `<span class="meta-pill adv-only">${escapeHtml(item.version)}</span>` : ""}
+          ${primaryHost ? `<span class="meta-pill adv-only">${escapeHtml(primaryHost)}</span>` : ""}
+          ${!compatible ? `<span class="meta-pill err">Firmware incompatível</span>` : ""}
+          ${benchBadge}
         </div>
-      </article>
+        <div class="item-actions">
+          <button class="fav-btn adv-only ${item.favorite ? "active" : ""}" data-fav-id="${escapeHtml(item.id)}" title="Favoritar">
+            ${item.favorite ? "★" : "☆"}
+          </button>
+          <button class="btn btn-sm btn-ghost adv-only" data-bench-id="${escapeHtml(item.id)}">Testar</button>
+          <button class="btn btn-sm btn-ghost adv-only" data-dl-id="${escapeHtml(item.id)}" data-idx="${bestIdx}">Baixar</button>
+          <button class="btn btn-sm btn-primary" data-install-id="${escapeHtml(item.id)}" data-idx="${bestIdx}">Instalar</button>
+        </div>
+      </div>
     `;
     })
     .join("");

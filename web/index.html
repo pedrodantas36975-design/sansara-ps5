@@ -1,165 +1,170 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-tema="escuro">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sansara — Biblioteca PS5</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Topbar (64px) -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">S</div>
-        <div>
-          <h1 class="brand-name">sansara<span class="brand-dot">.</span></h1>
-          <p class="brand-sub">Biblioteca & Instalador PS5</p>
+  <div class="app-frame">
+    <!-- Barra Lateral Fixa -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <rect x="3" y="4" width="18" height="14" rx="2.5" />
+            <path d="M8 20h8" />
+          </svg>
         </div>
+        <span class="brand-name">Sansara</span>
       </div>
 
-      <div class="search-wrap">
-        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-3.5-3.5" />
-        </svg>
-        <input
-          id="searchInput"
-          type="search"
-          placeholder="Buscar título, PPSA, payload ou URL..."
-          autocomplete="off"
-        />
-        <kbd class="kbd-hint">/</kbd>
-      </div>
+      <nav class="sidebar-nav" id="quickCategoryChips" aria-label="Navegação principal"></nav>
 
-      <div class="header-actions">
-        <div class="console-bar adv-only" title="IP e Firmware do PS5 na rede local">
-          <span class="rotulo-mini">PS5</span>
-          <input id="headerPs5Ip" type="text" placeholder="192.168.1.22" class="console-ip-input num" />
-          <button id="btnDiscoverPs5" class="btn-icon-text" title="Encontrar PS5 na rede">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="15" height="15">
-              <path d="M12 2a10 10 0 1 0 10 10" />
-              <path d="M12 6a6 6 0 1 0 6 6" />
-              <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-            </svg>
-            Achar
+      <div class="sidebar-footer">
+        <div class="ps5-status-card" id="sidebarPs5Card">
+          <div class="ps5-status-label">Console PS5</div>
+          <div class="ps5-status-value" id="sidebarPs5Label">Não configurado</div>
+        </div>
+        <button id="btnSettings" class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="17" height="17">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span>Configurações</span>
+        </button>
+        <button id="btnModeToggle" class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="17" height="17">
+            <path d="M12 3v18M3 12h18" />
+          </svg>
+          <span id="modeToggleLabel">Modo avançado</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <div class="main-area">
+      <!-- Barra Superior Limpa -->
+      <header class="topbar">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="Pesquisar jogos, aplicativos ou links..."
+            autocomplete="off"
+          />
+          <kbd class="kbd-hint">/</kbd>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btnDownloadsDrawer" class="btn btn-ghost">
+            Downloads <span id="dlBadgeCount" class="count-tag hidden">0</span>
           </button>
-          <span class="sep-v"></span>
-          <select id="ps5FirmwareSelect" class="select-inline num" title="Firmware do PS5">
-            <option value="all">FW: Todos</option>
-            <option value="3">FW 3.xx</option>
-            <option value="4">FW 4.xx</option>
-            <option value="5">FW 5.xx</option>
-            <option value="6">FW 6.xx</option>
-            <option value="7">FW 7.xx</option>
-            <option value="14">FW 14.xx</option>
+          <button id="btnTroubleshoot" class="btn btn-ghost">
+            Resolver problemas
+          </button>
+          <button id="btnAddNew" class="btn btn-primary adv-only">
+            Adicionar link
+          </button>
+        </div>
+      </header>
+
+      <!-- Barra Técnica (visível apenas no Modo Avançado) -->
+      <section class="advanced-bar adv-only">
+        <div class="adv-group">
+          <input id="headerPs5Ip" type="text" placeholder="IP do PS5 (ex: 192.168.1.22)" class="input-sm" />
+          <button id="btnDiscoverPs5" class="btn btn-sm btn-ghost">Encontrar PS5</button>
+          <select id="ps5FirmwareSelect" class="select-control">
+            <option value="all">Qualquer firmware</option>
+            <option value="3">Firmware 3.xx</option>
+            <option value="4">Firmware 4.xx</option>
+            <option value="5">Firmware 5.xx</option>
+            <option value="6">Firmware 6.xx</option>
+            <option value="7">Firmware 7.xx</option>
+            <option value="14">Firmware 14.xx</option>
           </select>
         </div>
-
-        <button id="btnTroubleshoot" class="btn btn-ghost adv-only" title="Check-up, reparo e solução de erros">
-          Erros & Reparo
-        </button>
-        <button id="btnDownloadsDrawer" class="btn btn-ghost" title="Fila de downloads e instalações">
-          Fila <span id="dlBadgeCount" class="count-tag num hidden">0</span>
-        </button>
-        <button id="btnBulkImport" class="btn btn-ghost adv-only" title="Importar lista de URLs ou JSON">
-          Importar
-        </button>
-        <button id="btnExport" class="btn btn-ghost adv-only" title="Exportar backup JSON">
-          Backup
-        </button>
-        <button id="btnAddNew" class="btn btn-primary adv-only">
-          + Adicionar
-        </button>
-        <button id="btnSettings" class="btn btn-ghost" title="Configurações e Logs">
-          Configurações
-        </button>
-        <button id="btnModeToggle" class="btn btn-ghost" title="Alternar entre Modo Básico e Modo Avançado">
-          Modo Avançado
-        </button>
-      </div>
-    </header>
-
-    <!-- Faixa de Filtros & Ações -->
-    <section class="filter-strip">
-      <nav class="quick-chips" id="quickCategoryChips" aria-label="Categorias"></nav>
-      <div class="quick-tools adv-only">
-        <select id="ps5SourceFilter" class="select-control hidden">
-          <option value="all">Todas as fontes</option>
-        </select>
-        <select id="hostFilter" class="select-control">
-          <option value="all">Todos os hosts</option>
-          <option value="GitHub">GitHub</option>
-          <option value="Google Drive">Google Drive</option>
-          <option value="Mega">Mega</option>
-          <option value="MediaFire">MediaFire</option>
-          <option value="1Fichier">1Fichier</option>
-          <option value="Pixeldrain">Pixeldrain</option>
-          <option value="Gofile">Gofile</option>
-          <option value="Direto">Direto</option>
-          <option value="Outro">Outro</option>
-        </select>
-        <select id="sortSelect" class="select-control">
-          <option value="featured">Destaques</option>
-          <option value="recent">Recentes</option>
-          <option value="name">A–Z</option>
-          <option value="downloads">Mais baixados</option>
-        </select>
-        <button id="btnRefreshSources" class="btn btn-sm btn-ghost" title="Atualizar catálogos integrados pela internet">
-          Atualizar fontes
-        </button>
-        <button id="btnTestAllLinks" class="btn btn-sm btn-ghost">
-          Testar fontes
-        </button>
-      </div>
-    </section>
-
-    <div class="tags-bar adv-only" id="popularTagsBar"></div>
-
-    <!-- Conteúdo Principal -->
-    <main class="content">
-      <section id="heroSection" class="spotlight-strip hidden"></section>
-
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <h2 id="viewTitle">Catálogo</h2>
-          <span id="resultCount" class="count-tag num">0</span>
-          <span id="storageBadge" class="status-dot-wrap">
-            <span class="dot"></span>
-            <span id="storageText">Conectando...</span>
-          </span>
+        <div class="adv-group">
+          <select id="ps5SourceFilter" class="select-control hidden">
+            <option value="all">Todas as fontes</option>
+          </select>
+          <select id="hostFilter" class="select-control">
+            <option value="all">Todos os hosts</option>
+            <option value="GitHub">GitHub</option>
+            <option value="Google Drive">Google Drive</option>
+            <option value="Mega">Mega</option>
+            <option value="MediaFire">MediaFire</option>
+            <option value="1Fichier">1Fichier</option>
+            <option value="Pixeldrain">Pixeldrain</option>
+            <option value="Gofile">Gofile</option>
+            <option value="Direto">Direto</option>
+            <option value="Outro">Outro</option>
+          </select>
+          <select id="sortSelect" class="select-control">
+            <option value="featured">Destaques</option>
+            <option value="recent">Recentes</option>
+            <option value="name">Ordem alfabética</option>
+            <option value="downloads">Mais baixados</option>
+          </select>
+          <button id="btnRefreshSources" class="btn btn-sm btn-ghost">Atualizar fontes</button>
+          <button id="btnTestAllLinks" class="btn btn-sm btn-ghost">Testar links</button>
+          <button id="btnBulkImport" class="btn btn-sm btn-ghost">Importar</button>
+          <button id="btnExport" class="btn btn-sm btn-ghost">Backup</button>
         </div>
-        <div class="toolbar-right">
-          <button id="btnViewGrid" class="icon-btn active" title="Grade" aria-label="Grade">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" width="16" height="16">
-              <rect x="3" y="3" width="6" height="6" rx="1" />
-              <rect x="11" y="3" width="6" height="6" rx="1" />
-              <rect x="3" y="11" width="6" height="6" rx="1" />
-              <rect x="11" y="11" width="6" height="6" rx="1" />
-            </svg>
-          </button>
-          <button id="btnViewList" class="icon-btn" title="Lista" aria-label="Lista">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" width="16" height="16">
-              <path d="M4 5h12M4 10h12M4 15h12" />
-            </svg>
-          </button>
-        </div>
-      </div>
+      </section>
 
-      <div id="catalogGrid" class="catalog-grid"></div>
+      <div class="tags-bar adv-only" id="popularTagsBar"></div>
 
-      <div id="emptyState" class="empty-state hidden">
-        <h3>Nada encontrado para este filtro</h3>
-        <p>Limpe a pesquisa ou adicione um novo link para começar.</p>
-        <div class="empty-actions">
-          <button id="btnClearFilters" class="btn btn-ghost">Limpar filtros</button>
-          <button id="btnEmptyAdd" class="btn btn-primary">+ Adicionar link</button>
+      <!-- Conteúdo -->
+      <main class="content">
+        <section id="heroSection" class="spotlight-strip hidden"></section>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <h1 id="viewTitle" class="page-title">Todos os itens</h1>
+            <span id="resultCount" class="count-tag">0</span>
+            <span id="storageBadge" class="status-dot-wrap adv-only">
+              <span class="dot"></span>
+              <span id="storageText">Conectando...</span>
+            </span>
+          </div>
+          <div class="toolbar-right adv-only">
+            <button id="btnViewList" class="icon-btn active" title="Lista" aria-label="Lista">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" width="16" height="16">
+                <path d="M4 5h12M4 10h12M4 15h12" />
+              </svg>
+            </button>
+            <button id="btnViewGrid" class="icon-btn" title="Grade" aria-label="Grade">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" width="16" height="16">
+                <rect x="3" y="3" width="6" height="6" rx="1" />
+                <rect x="11" y="3" width="6" height="6" rx="1" />
+                <rect x="3" y="11" width="6" height="6" rx="1" />
+                <rect x="11" y="11" width="6" height="6" rx="1" />
+              </svg>
+            </button>
+          </div>
         </div>
-      </div>
-    </main>
+
+        <div id="catalogGrid" class="catalog-list"></div>
+
+        <div id="emptyState" class="empty-state hidden">
+          <h3>Nenhum resultado para esta busca</h3>
+          <p>Tente digitar outro nome ou limpe os filtros ativos.</p>
+          <div class="empty-actions">
+            <button id="btnClearFilters" class="btn btn-ghost">Limpar filtros</button>
+            <button id="btnEmptyAdd" class="btn btn-primary adv-only">Adicionar link</button>
+          </div>
+        </div>
+      </main>
+    </div>
   </div>
 
   <!-- Gaveta Lateral: Detalhes do Item -->
@@ -170,14 +175,14 @@
     </aside>
   </div>
 
-  <!-- Gaveta Lateral: Fila de Downloads & Instalação -->
+  <!-- Gaveta Lateral: Downloads & Instalação -->
   <div id="downloadsModal" class="drawer-backdrop hidden" role="dialog" aria-modal="true">
     <aside class="drawer">
       <button class="drawer-close" data-close="downloadsModal" aria-label="Fechar">✕</button>
       <div class="drawer-header">
         <div>
-          <h2>Fila de Downloads</h2>
-          <p class="drawer-sub">Download paralelo, extração automática e envio FTP/ELF para o PS5.</p>
+          <h2>Downloads</h2>
+          <p class="drawer-sub">Os arquivos são baixados, extraídos e enviados ao PS5 automaticamente.</p>
         </div>
         <button id="btnOpenDownloadsFolder" class="btn btn-sm btn-ghost">Abrir pasta</button>
       </div>
@@ -194,13 +199,13 @@
         <input type="hidden" id="fieldId" />
 
         <div class="form-group full">
-          <label for="fieldTitle">Nome do item *</label>
+          <label for="fieldTitle">Nome *</label>
           <input id="fieldTitle" type="text" required placeholder="Ex: ProsperoStore" />
         </div>
 
         <div class="form-group full">
-          <label for="fieldSubtitle">Descrição curta</label>
-          <input id="fieldSubtitle" type="text" placeholder="Ex: Loja homebrew para PS5" />
+          <label for="fieldSubtitle">Descrição</label>
+          <input id="fieldSubtitle" type="text" placeholder="Descrição curta do aplicativo ou jogo" />
         </div>
 
         <div class="form-group">
@@ -210,7 +215,7 @@
 
         <div class="form-group">
           <label for="fieldVersion">Versão</label>
-          <input id="fieldVersion" type="text" placeholder="Ex: v1.0" />
+          <input id="fieldVersion" type="text" placeholder="Ex: 1.0" />
         </div>
 
         <div class="form-group">
@@ -224,12 +229,12 @@
         </div>
 
         <div class="form-group">
-          <label for="fieldAuthor">Autor / Fonte</label>
+          <label for="fieldAuthor">Autor ou fonte</label>
           <input id="fieldAuthor" type="text" placeholder="Ex: darkxex" />
         </div>
 
         <div class="form-group">
-          <label for="fieldCover">URL da capa (opcional)</label>
+          <label for="fieldCover">Imagem de capa (opcional)</label>
           <input id="fieldCover" type="url" placeholder="https://..." />
         </div>
 
@@ -240,21 +245,21 @@
 
         <div class="form-group full">
           <div class="mirrors-header">
-            <label>Fontes de download *</label>
-            <button type="button" id="btnAddMirrorRow" class="btn btn-sm btn-ghost">+ Adicionar fonte</button>
+            <label>Links de download *</label>
+            <button type="button" id="btnAddMirrorRow" class="btn btn-sm btn-ghost">Adicionar outro link</button>
           </div>
           <div id="mirrorsContainer" class="mirrors-container"></div>
         </div>
 
         <div class="form-group full">
-          <label for="fieldNotes">Notas</label>
-          <textarea id="fieldNotes" rows="3" placeholder="Observações ou instruções..."></textarea>
+          <label for="fieldNotes">Observações</label>
+          <textarea id="fieldNotes" rows="3" placeholder="Instruções adicionais..."></textarea>
         </div>
 
         <div class="form-checks full">
           <label class="checkbox-label">
             <input type="checkbox" id="fieldFavorite" />
-            <span>Favorito</span>
+            <span>Marcar como favorito</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="fieldFeatured" />
@@ -276,20 +281,20 @@
       <button class="modal-close" data-close="importModal" aria-label="Fechar">✕</button>
       <h2>Importar links</h2>
       <p class="modal-desc">
-        Cole URLs (uma por linha, ou <code>Nome | URL</code>) ou selecione um arquivo <code>.json</code>.
+        Cole um link por linha (ou no formato <code>Nome | URL</code>) ou selecione um arquivo <code>.json</code>.
       </p>
 
       <div class="form-group">
-        <label for="bulkCategory">Categoria padrão</label>
+        <label for="bulkCategory">Categoria</label>
         <select id="bulkCategory"></select>
       </div>
 
       <div class="form-group" style="margin-top: 12px;">
-        <label for="bulkTextarea">Lista de URLs</label>
-        <textarea id="bulkTextarea" rows="6" placeholder="https://github.com/usuario/repo/releases&#10;Meu App | https://drive.google.com/..."></textarea>
+        <label for="bulkTextarea">Links</label>
+        <textarea id="bulkTextarea" rows="6" placeholder="https://github.com/usuario/repo/releases"></textarea>
       </div>
 
-      <div class="import-divider">ou arquivo JSON</div>
+      <div class="import-divider">ou escolha um arquivo JSON</div>
 
       <div class="form-group">
         <input id="bulkJsonFile" type="file" accept=".json,application/json" />
@@ -302,28 +307,28 @@
     </div>
   </div>
 
-  <!-- Modal: Check-up & Solução de Erros -->
+  <!-- Modal: Resolver Problemas & Re-extração -->
   <div id="troubleshootModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal modal-lg">
       <button class="modal-close" data-close="troubleshootModal" aria-label="Fechar">✕</button>
-      <h2>Check-up & Solução de Erros</h2>
+      <h2>Resolver problemas</h2>
       <p class="modal-desc">
-        Diagnóstico da rede, portas do PS5 e correção automática de falhas comuns de instalação.
+        Verifique a conexão com seu PS5 ou repare um jogo que não abriu após a extração.
       </p>
 
       <div class="diag-box">
         <div class="diag-top">
-          <h3>Diagnóstico local e conexão PS5</h3>
-          <button id="btnRunCheckup" class="btn btn-sm btn-primary">Executar check-up</button>
+          <h3>Conexão com o PS5</h3>
+          <button id="btnRunCheckup" class="btn btn-sm btn-primary">Verificar tudo</button>
         </div>
         <div class="diag-row">
-          <input id="ps5IpInput" type="text" class="num" placeholder="IP do PS5 (ex: 192.168.1.22)" />
-          <select id="ps5PortInput" class="select-control">
-            <option value="2121">Porta 2121 (FTP etaHEN / ftpsrv)</option>
-            <option value="9021">Porta 9021 (ELF Loader)</option>
-            <option value="1337">Porta 1337 (FTP Padrão)</option>
+          <input id="ps5IpInput" type="text" placeholder="IP do PS5 (ex: 192.168.1.22)" />
+          <select id="ps5PortInput" class="select-control" style="height:38px;">
+            <option value="2121">Porta 2121 (FTP)</option>
+            <option value="9021">Porta 9021 (Payload ELF)</option>
+            <option value="1337">Porta 1337 (FTP alternativo)</option>
           </select>
-          <button id="btnAutoDiscoverModal" class="btn btn-ghost btn-sm">Achar PS5</button>
+          <button id="btnAutoDiscoverModal" class="btn btn-ghost btn-sm">Encontrar PS5</button>
           <button id="btnCheckPs5Conn" class="btn btn-ghost btn-sm">Testar porta</button>
         </div>
         <div id="ps5ConnResult" class="diag-result hidden"></div>
@@ -331,30 +336,30 @@
 
       <div class="diag-box" style="margin-top: 14px;">
         <div class="diag-top">
-          <h3>Reparar / Re-extrair jogo que não inicia</h3>
+          <h3>Reparar jogo que não inicia</h3>
           <button id="btnLoadArchives" class="btn btn-sm btn-ghost">Atualizar lista</button>
         </div>
         <p class="modal-desc" style="margin-bottom:10px;">
-          Se um jogo deu erro ao abrir ou falhou na extração, escolha o arquivo baixado e re-extraia com outro motor (unar, 7z, tar) validando eboot.bin e sce_sys/param.json.
+          Escolha um arquivo já baixado para re-extrair de outra forma, verificar se faltam arquivos e enviar de novo para o PS5.
         </p>
         <div class="diag-row">
           <select id="repairArchiveSelect" class="select-control" style="flex:2;height:38px;">
             <option value="">Nenhum arquivo baixado ainda</option>
           </select>
           <select id="repairMethodSelect" class="select-control" style="height:38px;">
-            <option value="auto">Motor: Automático</option>
-            <option value="unar">unar (recomendado .rar)</option>
-            <option value="7z">7z (recomendado .7z)</option>
+            <option value="auto">Extrator automático</option>
+            <option value="unar">unar (melhor para .rar)</option>
+            <option value="7z">7z (melhor para .7z)</option>
             <option value="tar">tar (nativo)</option>
             <option value="zipfile">zipfile (nativo .zip)</option>
           </select>
-          <button id="btnReExtractOnly" class="btn btn-ghost btn-sm">Re-extrair e validar</button>
-          <button id="btnReExtractInstall" class="btn btn-primary btn-sm">Re-extrair e instalar no PS5</button>
+          <button id="btnReExtractOnly" class="btn btn-ghost btn-sm">Apenas reparar</button>
+          <button id="btnReExtractInstall" class="btn btn-primary btn-sm">Reparar e instalar no PS5</button>
         </div>
         <div id="repairResult" class="diag-result hidden"></div>
       </div>
 
-      <h3 class="section-subhead">Problemas frequentes</h3>
+      <h3 class="section-subhead">Soluções para erros comuns</h3>
       <div class="trouble-accordion" id="troubleList"></div>
     </div>
   </div>
@@ -363,31 +368,31 @@
   <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal modal-lg">
       <button class="modal-close" data-close="settingsModal" aria-label="Fechar">✕</button>
-      <h2>Configurações & Logs</h2>
-      <p class="modal-desc">Ajuste o modo de visualização, conexão com o PS5 e exporte logs para resolver problemas graves.</p>
+      <h2>Configurações</h2>
+      <p class="modal-desc">Configure o endereço do seu PS5, o modo de uso e envie relatórios caso algo dê errado.</p>
 
       <div class="diag-box" style="margin-bottom:14px;">
-        <h3 style="margin-bottom:10px;">Console & Interface</h3>
+        <h3 style="margin-bottom:10px;">Seu PS5 e modo de visualização</h3>
         <div class="diag-row">
-          <input id="settingsPs5Ip" type="text" class="num" placeholder="IP do PS5 (ex: 192.168.1.22)" />
-          <button id="btnSettingsDiscover" class="btn btn-ghost btn-sm">Achar PS5</button>
-          <button id="btnSettingsMode" class="btn btn-ghost btn-sm">Alternar Modo Avançado</button>
-          <button id="btnSettingsOpenTroubleshoot" class="btn btn-ghost btn-sm">Erros & Reparo</button>
+          <input id="settingsPs5Ip" type="text" placeholder="IP do PS5 (ex: 192.168.1.22)" />
+          <button id="btnSettingsDiscover" class="btn btn-ghost btn-sm">Encontrar PS5</button>
+          <button id="btnSettingsMode" class="btn btn-ghost btn-sm">Entrar no modo avançado</button>
+          <button id="btnSettingsOpenTroubleshoot" class="btn btn-ghost btn-sm">Resolver problemas</button>
         </div>
       </div>
 
       <div class="diag-box">
         <div class="diag-top">
-          <h3>Logs de Diagnóstico (sansara.log)</h3>
+          <h3>Relatório de erros e logs</h3>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button id="btnCopyLogs" class="btn btn-sm btn-ghost">Copiar logs</button>
-            <button id="btnDownloadLogs" class="btn btn-sm btn-ghost">Baixar pacote (.json)</button>
+            <button id="btnCopyLogs" class="btn btn-sm btn-ghost">Copiar relatório</button>
+            <button id="btnDownloadLogs" class="btn btn-sm btn-ghost">Baixar arquivo</button>
           </div>
         </div>
-        <pre id="logsViewer" class="logs-viewer num">Carregando logs...</pre>
+        <pre id="logsViewer" class="logs-viewer">Carregando registros...</pre>
         <div class="diag-row" style="margin-top:10px;">
-          <input id="logsWebhookUrl" type="url" placeholder="URL de Webhook (Discord / Suporte) para enviar logs..." />
-          <button id="btnSendLogs" class="btn btn-primary btn-sm">Enviar logs</button>
+          <input id="logsWebhookUrl" type="url" placeholder="Link para enviar relatório de erro (Discord ou suporte, opcional)" />
+          <button id="btnSendLogs" class="btn btn-primary btn-sm">Enviar relatório</button>
         </div>
       </div>
     </div>
