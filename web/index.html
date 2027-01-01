@@ -36,7 +36,7 @@
       </div>
 
       <div class="header-actions">
-        <div class="console-bar" title="IP e Firmware do PS5 na rede local">
+        <div class="console-bar adv-only" title="IP e Firmware do PS5 na rede local">
           <span class="rotulo-mini">PS5</span>
           <input id="headerPs5Ip" type="text" placeholder="192.168.1.22" class="console-ip-input num" />
           <button id="btnDiscoverPs5" class="btn-icon-text" title="Encontrar PS5 na rede">
@@ -59,20 +59,26 @@
           </select>
         </div>
 
-        <button id="btnTroubleshoot" class="btn btn-ghost" title="Check-up e solução de erros">
-          Check-up & Erros
+        <button id="btnTroubleshoot" class="btn btn-ghost adv-only" title="Check-up, reparo e solução de erros">
+          Erros & Reparo
         </button>
         <button id="btnDownloadsDrawer" class="btn btn-ghost" title="Fila de downloads e instalações">
           Fila <span id="dlBadgeCount" class="count-tag num hidden">0</span>
         </button>
-        <button id="btnBulkImport" class="btn btn-ghost" title="Importar lista de URLs ou JSON">
+        <button id="btnBulkImport" class="btn btn-ghost adv-only" title="Importar lista de URLs ou JSON">
           Importar
         </button>
-        <button id="btnExport" class="btn btn-ghost" title="Exportar backup JSON">
+        <button id="btnExport" class="btn btn-ghost adv-only" title="Exportar backup JSON">
           Backup
         </button>
-        <button id="btnAddNew" class="btn btn-primary">
+        <button id="btnAddNew" class="btn btn-primary adv-only">
           + Adicionar
+        </button>
+        <button id="btnSettings" class="btn btn-ghost" title="Configurações e Logs">
+          Configurações
+        </button>
+        <button id="btnModeToggle" class="btn btn-ghost" title="Alternar entre Modo Básico e Modo Avançado">
+          Modo Avançado
         </button>
       </div>
     </header>
@@ -80,7 +86,7 @@
     <!-- Faixa de Filtros & Ações -->
     <section class="filter-strip">
       <nav class="quick-chips" id="quickCategoryChips" aria-label="Categorias"></nav>
-      <div class="quick-tools">
+      <div class="quick-tools adv-only">
         <select id="ps5SourceFilter" class="select-control hidden">
           <option value="all">Todas as fontes</option>
         </select>
@@ -111,7 +117,7 @@
       </div>
     </section>
 
-    <div class="tags-bar" id="popularTagsBar"></div>
+    <div class="tags-bar adv-only" id="popularTagsBar"></div>
 
     <!-- Conteúdo Principal -->
     <main class="content">
@@ -323,8 +329,67 @@
         <div id="ps5ConnResult" class="diag-result hidden"></div>
       </div>
 
+      <div class="diag-box" style="margin-top: 14px;">
+        <div class="diag-top">
+          <h3>Reparar / Re-extrair jogo que não inicia</h3>
+          <button id="btnLoadArchives" class="btn btn-sm btn-ghost">Atualizar lista</button>
+        </div>
+        <p class="modal-desc" style="margin-bottom:10px;">
+          Se um jogo deu erro ao abrir ou falhou na extração, escolha o arquivo baixado e re-extraia com outro motor (unar, 7z, tar) validando eboot.bin e sce_sys/param.json.
+        </p>
+        <div class="diag-row">
+          <select id="repairArchiveSelect" class="select-control" style="flex:2;height:38px;">
+            <option value="">Nenhum arquivo baixado ainda</option>
+          </select>
+          <select id="repairMethodSelect" class="select-control" style="height:38px;">
+            <option value="auto">Motor: Automático</option>
+            <option value="unar">unar (recomendado .rar)</option>
+            <option value="7z">7z (recomendado .7z)</option>
+            <option value="tar">tar (nativo)</option>
+            <option value="zipfile">zipfile (nativo .zip)</option>
+          </select>
+          <button id="btnReExtractOnly" class="btn btn-ghost btn-sm">Re-extrair e validar</button>
+          <button id="btnReExtractInstall" class="btn btn-primary btn-sm">Re-extrair e instalar no PS5</button>
+        </div>
+        <div id="repairResult" class="diag-result hidden"></div>
+      </div>
+
       <h3 class="section-subhead">Problemas frequentes</h3>
       <div class="trouble-accordion" id="troubleList"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Configurações & Logs -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <button class="modal-close" data-close="settingsModal" aria-label="Fechar">✕</button>
+      <h2>Configurações & Logs</h2>
+      <p class="modal-desc">Ajuste o modo de visualização, conexão com o PS5 e exporte logs para resolver problemas graves.</p>
+
+      <div class="diag-box" style="margin-bottom:14px;">
+        <h3 style="margin-bottom:10px;">Console & Interface</h3>
+        <div class="diag-row">
+          <input id="settingsPs5Ip" type="text" class="num" placeholder="IP do PS5 (ex: 192.168.1.22)" />
+          <button id="btnSettingsDiscover" class="btn btn-ghost btn-sm">Achar PS5</button>
+          <button id="btnSettingsMode" class="btn btn-ghost btn-sm">Alternar Modo Avançado</button>
+          <button id="btnSettingsOpenTroubleshoot" class="btn btn-ghost btn-sm">Erros & Reparo</button>
+        </div>
+      </div>
+
+      <div class="diag-box">
+        <div class="diag-top">
+          <h3>Logs de Diagnóstico (sansara.log)</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="btnCopyLogs" class="btn btn-sm btn-ghost">Copiar logs</button>
+            <button id="btnDownloadLogs" class="btn btn-sm btn-ghost">Baixar pacote (.json)</button>
+          </div>
+        </div>
+        <pre id="logsViewer" class="logs-viewer num">Carregando logs...</pre>
+        <div class="diag-row" style="margin-top:10px;">
+          <input id="logsWebhookUrl" type="url" placeholder="URL de Webhook (Discord / Suporte) para enviar logs..." />
+          <button id="btnSendLogs" class="btn btn-primary btn-sm">Enviar logs</button>
+        </div>
+      </div>
     </div>
   </div>
 

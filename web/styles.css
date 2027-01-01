@@ -1304,6 +1304,31 @@ h1, h2, h3 {
   display: none !important;
 }
 
+body:not(.advanced-mode) .adv-only {
+  display: none !important;
+}
+
+body:not(.advanced-mode) .spotlight-strip {
+  display: none !important;
+}
+
+body:not(.advanced-mode) .card-actions .btn-ghost {
+  display: none !important;
+}
+
+.logs-viewer {
+  background: var(--fundo);
+  border: 1px solid var(--linha);
+  border-radius: var(--r-controle);
+  padding: 12px;
+  font-size: 11px;
+  color: var(--tinta-2);
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 @media (max-width: 900px) {
   .form-grid {
     grid-template-columns: 1fr;

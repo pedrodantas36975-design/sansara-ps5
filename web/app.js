@@ -28,6 +28,7 @@ const state = {
   ps5SourcesTotal: 0,
   ps5SourceFilter: "all",
   ps5SourceItems: [],
+  advancedMode: false,
 };
 
 // ---------- Helpers ----------
@@ -37,14 +38,27 @@ function loadPrefs() {
     const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
     if (prefs.ps5Firmware) state.ps5Firmware = prefs.ps5Firmware;
     if (prefs.ps5Ip) state.ps5Ip = prefs.ps5Ip;
+    if (typeof prefs.advancedMode === "boolean") state.advancedMode = prefs.advancedMode;
   } catch {}
 }
 
 function savePrefs() {
   localStorage.setItem(
     PREFS_KEY,
-    JSON.stringify({ ps5Firmware: state.ps5Firmware, ps5Ip: state.ps5Ip })
+    JSON.stringify({
+      ps5Firmware: state.ps5Firmware,
+      ps5Ip: state.ps5Ip,
+      advancedMode: state.advancedMode,
+    })
   );
+}
+
+function applyInterfaceMode() {
+  document.body.classList.toggle("advanced-mode", state.advancedMode);
+  const btn = document.getElementById("btnModeToggle");
+  if (btn) btn.textContent = state.advancedMode ? "Modo Básico" : "Modo Avançado";
+  const btn2 = document.getElementById("btnSettingsMode");
+  if (btn2) btn2.textContent = state.advancedMode ? "Voltar ao Modo Básico" : "Entrar no Modo Avançado";
 }
 
 function detectHost(url) {
@@ -1607,9 +1621,44 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("btnTroubleshoot").addEventListener("click", openTroubleshootModal);
+  document.getElementById("btnTroubleshoot").addEventListener("click", () => {
+    openTroubleshootModal();
+    loadRepairArchives();
+  });
   document.getElementById("btnCheckPs5Conn").addEventListener("click", checkPs5Connection);
   document.getElementById("btnRunCheckup").addEventListener("click", runFullCheckup);
+  document.getElementById("btnLoadArchives").addEventListener("click", loadRepairArchives);
+  document.getElementById("btnReExtractOnly").addEventListener("click", () => runReExtract(false));
+  document.getElementById("btnReExtractInstall").addEventListener("click", () => runReExtract(true));
+
+  const toggleMode = () => {
+    state.advancedMode = !state.advancedMode;
+    savePrefs();
+    applyInterfaceMode();
+  };
+  document.getElementById("btnModeToggle").addEventListener("click", toggleMode);
+  document.getElementById("btnSettingsMode").addEventListener("click", toggleMode);
+  document.getElementById("btnSettings").addEventListener("click", openSettingsModal);
+  document.getElementById("btnSettingsDiscover").addEventListener("click", async () => {
+    const ip = await discoverPs5(false);
+    if (ip) document.getElementById("settingsPs5Ip").value = ip;
+  });
+  document.getElementById("settingsPs5Ip").addEventListener("change", (e) => {
+    state.ps5Ip = e.target.value.trim();
+    document.getElementById("headerPs5Ip").value = state.ps5Ip;
+    savePrefs();
+  });
+  document.getElementById("btnSettingsOpenTroubleshoot").addEventListener("click", () => {
+    closeModal("settingsModal");
+    openTroubleshootModal();
+    loadRepairArchives();
+  });
+  document.getElementById("btnCopyLogs").addEventListener("click", async () => {
+    const text = document.getElementById("logsViewer").textContent;
+    await copyUrl(text);
+  });
+  document.getElementById("btnDownloadLogs").addEventListener("click", downloadDiagnosticBundle);
+  document.getElementById("btnSendLogs").addEventListener("click", sendLogsWebhook);
 
   document.getElementById("btnClearFilters").addEventListener("click", () => {
     state.activeCategory = "all";
@@ -1675,6 +1724,7 @@ function bindEvents() {
 
 (async function init() {
   loadPrefs();
+  applyInterfaceMode();
   document.getElementById("ps5FirmwareSelect").value = state.ps5Firmware;
   document.getElementById("headerPs5Ip").value = state.ps5Ip;
   bindEvents();
@@ -1682,3 +1732,133 @@ function bindEvents() {
   await loadPs5SourcesMeta();
   renderAll();
 })();
+
+// ---------- Configurações, Logs & Reparo ----------
+
+async function openSettingsModal() {
+  document.getElementById("settingsPs5Ip").value = state.ps5Ip || "";
+  applyInterfaceMode();
+  openModal("settingsModal");
+  const viewer = document.getElementById("logsViewer");
+  if (!state.serverMode) {
+    viewer.textContent = "Inicie a Sansara pelo Sansara.command/Sansara.bat para visualizar logs.";
+    return;
+  }
+  try {
+    const resp = await fetch("/api/logs", { cache: "no-store" });
+    const data = await resp.json();
+    viewer.textContent = (data.lines || []).join("\n") || "Nenhum log registrado ainda.";
+    viewer.scrollTop = viewer.scrollHeight;
+  } catch {
+    viewer.textContent = "Erro ao carregar logs.";
+  }
+}
+
+async function downloadDiagnosticBundle() {
+  let diag = {};
+  let logs = [];
+  if (state.serverMode) {
+    try {
+      const [dResp, lResp] = await Promise.all([
+        fetch("/api/system/diagnose", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ps5Ip: state.ps5Ip }),
+        }),
+        fetch("/api/logs", { cache: "no-store" }),
+      ]);
+      diag = await dResp.json();
+      logs = (await lResp.json()).lines || [];
+    } catch {}
+  }
+  const bundle = {
+    app: "Sansara",
+    exportedAt: new Date().toISOString(),
+    ps5Ip: state.ps5Ip,
+    ps5Firmware: state.ps5Firmware,
+    diagnose: diag,
+    recentJobs: state.downloads.slice(0, 20),
+    logs,
+  };
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `sansara-diagnostico-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Pacote de diagnóstico baixado.");
+}
+
+async function sendLogsWebhook() {
+  const targetUrl = document.getElementById("logsWebhookUrl").value.trim();
+  if (!targetUrl) {
+    showToast("Cole a URL de destino (Discord Webhook ou endpoint).");
+    return;
+  }
+  try {
+    const resp = await fetch("/api/logs/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetUrl, ps5Ip: state.ps5Ip }),
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      showToast("Logs enviados com sucesso.");
+    } else {
+      showToast(data.error || "Falha ao enviar logs.");
+    }
+  } catch {
+    showToast("Erro ao enviar logs.");
+  }
+}
+
+async function loadRepairArchives() {
+  const select = document.getElementById("repairArchiveSelect");
+  if (!state.serverMode || !select) return;
+  try {
+    const resp = await fetch("/api/downloads/archives", { cache: "no-store" });
+    const data = await resp.json();
+    const list = data.archives || [];
+    if (!list.length) {
+      select.innerHTML = '<option value="">Nenhum arquivo baixado em downloads/</option>';
+      return;
+    }
+    select.innerHTML = list
+      .map((a) => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)} (${formatBytes(a.sizeBytes)})</option>`)
+      .join("");
+  } catch {}
+}
+
+async function runReExtract(install) {
+  const filename = document.getElementById("repairArchiveSelect").value;
+  const method = document.getElementById("repairMethodSelect").value;
+  const resEl = document.getElementById("repairResult");
+  if (!filename) {
+    showToast("Escolha um arquivo baixado primeiro.");
+    return;
+  }
+  resEl.className = "diag-result";
+  resEl.textContent = "Re-extraindo e validando integridade (eboot.bin / param.json)...";
+  resEl.classList.remove("hidden");
+  try {
+    const resp = await fetch("/api/downloads/re-extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename, method, ps5Ip: state.ps5Ip, install }),
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      resEl.className = "diag-result ok";
+      resEl.textContent = data.installedTo
+        ? `Validado e reinstalado no PS5 em ${data.installedTo} (${data.note || "OK"})`
+        : `Extraído e validado com sucesso em: ${data.extractedRoot} (${data.note || "OK"})`;
+    } else {
+      resEl.className = "diag-result err";
+      resEl.textContent = data.error || "Falha ao re-extrair.";
+    }
+  } catch {
+    resEl.className = "diag-result err";
+    resEl.textContent = "Erro ao executar reparo.";
+  }
+}

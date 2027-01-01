@@ -42,12 +42,37 @@ SOURCES_DIR = DATA_DIR / "sources"
 SOURCES_META_FILE = DATA_DIR / "sources.json"
 DOWNLOADS_DIR = BASE_DIR / "downloads"
 CATALOG_FILE = DATA_DIR / "catalog.json"
+LOG_FILE = DATA_DIR / "sansara.log"
 
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Sansara/3.0"
 
 DOWNLOAD_JOBS: dict[str, dict] = {}
 DOWNLOAD_LOCK = threading.Lock()
+LOG_LOCK = threading.Lock()
 SOURCES_CACHE: list[dict] = []
+
+
+def log_event(level: str, area: str, message: str) -> None:
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] [{level.upper()}] [{area}] {message}\n"
+    with LOG_LOCK:
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with open(LOG_FILE, "a", encoding="utf-8") as fp:
+                fp.write(line)
+        except Exception:
+            pass
+    sys.stderr.write(line)
+
+
+def read_logs(limit: int = 250) -> list[str]:
+    if not LOG_FILE.exists():
+        return []
+    try:
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+        return lines[-limit:]
+    except Exception:
+        return []
 
 
 def ensure_dirs() -> None:
@@ -264,33 +289,98 @@ def infer_filename(url: str, headers: dict, custom_name: str = "") -> str:
     return f"arquivo_{int(time.time())}.bin"
 
 
-def try_extract_archive(filepath: Path) -> tuple[str, str]:
-    """Extrai automaticamente .zip (nativo), ou .7z/.rar via 7z/unar/bsdtar."""
+def try_extract_archive(filepath: Path, method: str = "auto") -> tuple[str, str]:
+    """Extrai .zip, .7z ou .rar escolhendo o melhor motor e tentando fallback se falhar."""
     suffix = filepath.suffix.lower()
     target_dir = filepath.parent / filepath.stem
 
-    if suffix == ".zip":
+    if suffix == ".zip" and method in ("auto", "zipfile"):
         target_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(filepath, "r") as zf:
+            bad = zf.testzip()
+            if bad:
+                raise ValueError(f"Arquivo .zip corrompido em: {bad}")
             zf.extractall(target_dir)
+        log_event("INFO", "EXTRACT", f"ZIP extraído com sucesso: {filepath.name}")
         return str(target_dir), ""
 
-    if suffix in (".7z", ".rar"):
-        for tool in ("7z", "7za", "unar", "tar"):
-            if shutil.which(tool):
-                target_dir.mkdir(parents=True, exist_ok=True)
-                if tool.startswith("7z"):
-                    cmd = [tool, "x", "-y", f"-o{target_dir}", str(filepath)]
-                elif tool == "unar":
-                    cmd = [tool, "-f", "-o", str(target_dir), str(filepath)]
-                else:
-                    cmd = [tool, "-xf", str(filepath), "-C", str(target_dir)]
-                proc = subprocess.run(cmd, capture_output=True, text=True)
-                if proc.returncode == 0:
-                    return str(target_dir), ""
-        return "", f"Arquivo {suffix} baixado. Instale 'unar' ou 'p7zip' para extração automática de {suffix}."
+    if suffix in (".7z", ".rar", ".zip"):
+        if method != "auto":
+            tools = [method]
+        elif suffix == ".rar":
+            tools = ["unar", "unrar", "7z", "7za", "tar"]
+        else:
+            tools = ["7z", "7za", "unar", "tar"]
+
+        last_err = ""
+        for tool in tools:
+            if not shutil.which(tool):
+                continue
+            if target_dir.exists():
+                shutil.rmtree(target_dir, ignore_errors=True)
+            target_dir.mkdir(parents=True, exist_ok=True)
+            if tool.startswith("7z"):
+                cmd = [tool, "x", "-y", f"-o{target_dir}", str(filepath)]
+            elif tool == "unar":
+                cmd = [tool, "-f", "-o", str(target_dir), str(filepath)]
+            elif tool == "unrar":
+                cmd = [tool, "x", "-o+", str(filepath), str(target_dir)]
+            else:
+                cmd = [tool, "-xf", str(filepath), "-C", str(target_dir)]
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            if proc.returncode == 0:
+                root = locate_game_root(target_dir)
+                check = verify_extracted_dump(root)
+                if check["ok"]:
+                    log_event("INFO", "EXTRACT", f"{filepath.name} extraído e validado com {tool}")
+                    return str(target_dir), f"Extraído com {tool}"
+                last_err = check["error"]
+                log_event("WARN", "EXTRACT", f"{tool} extraiu {filepath.name} mas falhou na validação: {last_err}")
+            else:
+                last_err = proc.stderr.strip() or f"{tool} retornou código {proc.returncode}"
+                log_event("WARN", "EXTRACT", f"Falha ao extrair {filepath.name} com {tool}: {last_err}")
+        return "", last_err or f"Nenhuma ferramenta compatível para extrair {suffix} (instale 'unar' ou 'p7zip')."
 
     return "", ""
+
+
+def locate_game_root(folder: Path, max_depth: int = 4) -> Path:
+    """Encontra a pasta raiz real do jogo/app (onde está eboot.bin ou sce_sys/param.json)."""
+    def _scan(cur: Path, depth: int) -> Path | None:
+        if (cur / "eboot.bin").is_file() or (cur / "sce_sys" / "param.json").is_file():
+            return cur
+        if depth >= max_depth:
+            return None
+        for child in sorted(cur.iterdir()):
+            if child.is_dir() and child.name != "__MACOSX" and not child.name.startswith("._"):
+                found = _scan(child, depth + 1)
+                if found:
+                    return found
+        return None
+
+    found = _scan(folder, 0)
+    return found if found else unwrap_single_subdir(folder)
+
+
+def verify_extracted_dump(folder: Path) -> dict:
+    """Verifica integridade de dump extraído (param.json válido, eboot.bin > 0, sem arquivos zerados)."""
+    has_eboot = (folder / "eboot.bin").is_file()
+    sce_sys = folder / "sce_sys"
+    if has_eboot or sce_sys.is_dir():
+        if has_eboot and (folder / "eboot.bin").stat().st_size == 0:
+            return {"ok": False, "error": "eboot.bin está com 0 bytes (extração corrompida)."}
+        param = sce_sys / "param.json"
+        if not param.is_file():
+            return {"ok": False, "error": "sce_sys/param.json ausente (causa CE-100005-6 / CE-107880-4)."}
+        try:
+            json.loads(param.read_text(encoding="utf-8"))
+        except Exception:
+            return {"ok": False, "error": "sce_sys/param.json inválido ou corrompido."}
+        for ext in ("*.prx", "*.sprx", "*.self"):
+            for f in folder.rglob(ext):
+                if f.stat().st_size == 0:
+                    return {"ok": False, "error": f"Arquivo {f.name} extraído com 0 bytes."}
+    return {"ok": True, "root": str(folder)}
 
 
 def unwrap_single_subdir(folder: Path) -> Path:
@@ -652,11 +742,12 @@ def run_download_job(
                     sock.close()
                 installed_target = f"Payload enviado para {ps5_ip}:{ps5_elf_port}"
             elif extracted_path:
-                unwrapped = unwrap_single_subdir(Path(extracted_path))
+                unwrapped = locate_game_root(Path(extracted_path))
                 validate_dump_folder(unwrapped)
                 ftp_client = PS5FtpClient(ps5_ip, ps5_ftp_port)
                 remote_dir = ftp_client.upload_folder(unwrapped, unwrapped.name)
                 installed_target = f"Instalado no PS5 em {remote_dir} (CHMOD 777)"
+                log_event("INFO", "INSTALL", f"{dest_path.name} -> {installed_target}")
             else:
                 ftp_client = PS5FtpClient(ps5_ip, ps5_ftp_port)
                 remote_dir = "/data/pkg" if suffix in (".pkg", ".ffpkg") else "/data/homebrew"
@@ -672,9 +763,70 @@ def run_download_job(
             job["note"] = extract_note
 
     except Exception as exc:
+        log_event("ERROR", "JOB", f"Job {job_id} falhou: {exc}")
         with DOWNLOAD_LOCK:
             DOWNLOAD_JOBS[job_id]["status"] = "error"
             DOWNLOAD_JOBS[job_id]["error"] = str(exc)
+
+
+def list_local_archives() -> list[dict]:
+    ensure_dirs()
+    out = []
+    for p in sorted(DOWNLOADS_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        if p.is_file() and p.suffix.lower() in (".zip", ".7z", ".rar", ".pkg", ".ffpkg", ".exfat"):
+            out.append({
+                "name": p.name,
+                "sizeBytes": p.stat().st_size,
+                "ext": p.suffix.lower(),
+                "extractedExists": (p.parent / p.stem).is_dir(),
+            })
+    return out
+
+
+def re_extract_and_repair(filename: str, method: str = "auto", ps5_ip: str = "", install: bool = False) -> dict:
+    target = (DOWNLOADS_DIR / sanitize_filename(filename)).resolve()
+    if not str(target).startswith(str(DOWNLOADS_DIR.resolve())) or not target.is_file():
+        raise ValueError("Arquivo não encontrado na pasta downloads/.")
+    extracted_dir, note = try_extract_archive(target, method=method)
+    if not extracted_dir:
+        raise ValueError(note or "Falha ao extrair arquivo com o método escolhido.")
+    root = locate_game_root(Path(extracted_dir))
+    check = verify_extracted_dump(root)
+    if not check["ok"]:
+        raise ValueError(check["error"])
+    installed_to = ""
+    if install:
+        if not ps5_ip:
+            raise ValueError("Informe o IP do PS5 para re-enviar.")
+        remote = PS5FtpClient(ps5_ip, 2121).upload_folder(root, root.name)
+        installed_to = remote
+    return {
+        "ok": True,
+        "extractedRoot": str(root),
+        "note": note,
+        "installedTo": installed_to,
+    }
+
+
+def send_logs_to_url(target_url: str, ps5_ip: str = "") -> dict:
+    """Envia pacote de diagnóstico e logs para um webhook ou endpoint de suporte."""
+    if not target_url.startswith("http"):
+        raise ValueError("Informe uma URL http/https válida.")
+    logs_tail = "\n".join(read_logs(150))
+    diag = diagnose_system(ps5_ip)
+    if "discord.com/api/webhooks" in target_url.lower():
+        content = f"**Sansara Diagnóstico**\nIP Mac: `{diag['macIp']}` | Disco livre: `{diag['freeDiskGb']} GB` | Ferramentas: `{', '.join(diag['extractTools'])}`\n```\n{logs_tail[-1600:]}\n```"
+        body = json.dumps({"content": content}).encode("utf-8")
+    else:
+        body = json.dumps({"app": "Sansara", "diagnose": diag, "logs": logs_tail}, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        target_url,
+        data=body,
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=12) as resp:
+        return {"ok": 200 <= resp.status < 400, "status": resp.status}
 
 
 def check_ps5_port(ip: str, port: int, timeout: float = 2.5) -> dict:
@@ -1055,6 +1207,14 @@ class SansaraHandler(BaseHTTPRequestHandler):
             self._send_json({"jobs": jobs, "downloadsDir": str(DOWNLOADS_DIR)})
             return
 
+        if path == "/api/logs":
+            self._send_json({"lines": read_logs(250), "logFile": str(LOG_FILE)})
+            return
+
+        if path == "/api/downloads/archives":
+            self._send_json({"archives": list_local_archives()})
+            return
+
         if path == "/":
             path = "/index.html"
 
@@ -1213,6 +1373,22 @@ class SansaraHandler(BaseHTTPRequestHandler):
                 payload = self._read_json_body()
                 ps5_ip = str(payload.get("ps5Ip", "")).strip()
                 self._send_json(diagnose_system(ps5_ip))
+                return
+
+            if parsed.path == "/api/downloads/re-extract":
+                payload = self._read_json_body()
+                fname = str(payload.get("filename", "")).strip()
+                method = str(payload.get("method", "auto")).strip()
+                ps5_ip = str(payload.get("ps5Ip", "")).strip()
+                install = bool(payload.get("install", False))
+                self._send_json(re_extract_and_repair(fname, method, ps5_ip, install))
+                return
+
+            if parsed.path == "/api/logs/send":
+                payload = self._read_json_body()
+                url = str(payload.get("targetUrl", "")).strip()
+                ps5_ip = str(payload.get("ps5Ip", "")).strip()
+                self._send_json(send_logs_to_url(url, ps5_ip))
                 return
 
         except Exception as exc:
