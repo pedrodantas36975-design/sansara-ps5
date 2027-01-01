@@ -11,9 +11,9 @@
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
 
-  --text-primary: #ffffff;
-  --text-secondary: #9aa6bf;
-  --text-muted: #64718c;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
 
   --accent: #0066ff;
   --accent-hover: #1a75ff;

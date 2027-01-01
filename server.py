@@ -138,11 +138,14 @@ def resolve_github_latest_asset(url: str) -> str:
 
 
 def normalize_download_url(url: str, resolve_github: bool = False) -> str:
-    """Converte links comuns (Google Drive /view e opcionalmente GitHub /releases) em download direto."""
+    """Converte links comuns (Google Drive, Pixeldrain e GitHub /releases) em download direto."""
     url = url.strip()
     m = re.search(r"drive\.google\.com/file/d/([a-zA-Z0-9_-]+)", url)
     if m:
         return f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+    m_pd = re.search(r"pixeldrain\.com/(?:u|api/file)/([a-zA-Z0-9_-]+)", url)
+    if m_pd:
+        return f"https://pixeldrain.com/api/file/{m_pd.group(1)}?download"
     if resolve_github:
         return resolve_github_latest_asset(url)
     return url
@@ -560,6 +563,15 @@ def validate_dump_folder(folder: Path) -> None:
             raise ValueError("Dump corrompido: sce_sys/param.json inválido.")
 
 
+def _mirror_priority(u: str) -> int:
+    low = u.lower()
+    if any(k in low for k in ("github.com", "githubusercontent.com", "pixeldrain.com", "drive.google.com")):
+        return 0
+    if re.search(r"\.(pkg|ffpkg|ffpfsc|elf|bin|zip|7z|rar)(\?|$)", low):
+        return 1
+    return 2
+
+
 def run_download_job(
     job_id: str,
     url: str,
@@ -571,27 +583,31 @@ def run_download_job(
     install_on_ps5: bool = False,
     fallback_urls: list[str] | None = None,
 ) -> None:
-    candidates = [url] + [u for u in (fallback_urls or []) if u and u != url]
-    last_error = None
+    raw_candidates = [url] + [u for u in (fallback_urls or []) if u and u != url]
+    candidates = sorted(raw_candidates, key=_mirror_priority)[:5]
     dest_path = None
+    all_html_or_blocked = True
 
     try:
         for idx, cand_url in enumerate(candidates):
+            if DOWNLOAD_JOBS[job_id].get("cancelled"):
+                return
             target_url = normalize_download_url(cand_url, resolve_github=True)
+            with DOWNLOAD_LOCK:
+                DOWNLOAD_JOBS[job_id]["note"] = f"Verificando fonte {idx + 1} de {len(candidates)}..."
             try:
                 probe_req = urllib.request.Request(
                     target_url,
                     method="GET",
                     headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
                 )
-                with urllib.request.urlopen(probe_req, timeout=20) as resp:
+                with urllib.request.urlopen(probe_req, timeout=6) as resp:
                     headers = {k.lower(): v for k, v in resp.headers.items()}
                     final_url = resp.geturl()
                     content_type = headers.get("content-type", "").lower()
                     if "text/html" in content_type:
-                        raise ValueError(
-                            "O servidor retornou uma página HTML em vez do arquivo direto (link expirado ou requer navegador)."
-                        )
+                        raise ValueError("Página HTML do hoster (não é link direto).")
+                    all_html_or_blocked = False
                     supports_range = resp.status == 206 or "bytes" in headers.get("accept-ranges", "").lower()
                     total_bytes = 0
                     cr = headers.get("content-range", "")
@@ -608,13 +624,18 @@ def run_download_job(
 
                     filename = infer_filename(final_url, headers, custom_name)
                     dest_path = DOWNLOADS_DIR / filename
+                    with DOWNLOAD_LOCK:
+                        DOWNLOAD_JOBS[job_id]["note"] = ""
                     break
             except Exception as exc:
-                last_error = exc
                 if idx == len(candidates) - 1:
-                    raise
-                with DOWNLOAD_LOCK:
-                    DOWNLOAD_JOBS[job_id]["note"] = f"Fonte {idx + 1} falhou; tentando próximo mirror..."
+                    if all_html_or_blocked:
+                        with DOWNLOAD_LOCK:
+                            DOWNLOAD_JOBS[job_id]["status"] = "needs_browser"
+                            DOWNLOAD_JOBS[job_id]["browserUrl"] = raw_candidates[0]
+                            DOWNLOAD_JOBS[job_id]["error"] = "Este hoster exige abrir no navegador para baixar."
+                        return
+                    raise exc
 
         with DOWNLOAD_LOCK:
             job = DOWNLOAD_JOBS[job_id]
@@ -1133,12 +1154,20 @@ def refresh_sources_direct() -> dict:
     }
 
 
+def _normalize_title_key(title: str) -> str:
+    t = title.lower()
+    t = re.sub(r"[™®©:'’\-–—_.,!?()\[\]]+", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
 def search_synced_sources(query: str = "", source_name: str = "", limit: int = 60) -> dict:
     if not SOURCES_CACHE:
         rebuild_sources_cache()
     q = query.strip().lower()
     src_filter = source_name.strip().lower()
-    matched = []
+
+    grouped: dict[str, dict] = {}
     for it in SOURCES_CACHE:
         if src_filter and src_filter != "all" and it["sourceName"].lower() != src_filter:
             continue
@@ -1146,10 +1175,55 @@ def search_synced_sources(query: str = "", source_name: str = "", limit: int = 6
             hay = f"{it['title']} {it['titleId']} {it['sourceName']} {it['category']}".lower()
             if q not in hay:
                 continue
-        matched.append(it)
-        if len(matched) >= limit:
-            break
-    return {"items": matched, "totalIndexed": len(SOURCES_CACHE)}
+
+        key = _normalize_title_key(it["title"])
+        if key not in grouped:
+            grouped[key] = {
+                "id": it["id"],
+                "titleId": it["titleId"],
+                "titleIds": [it["titleId"]] if it["titleId"] else [],
+                "title": it["title"],
+                "version": it["version"],
+                "category": it["category"],
+                "size": it.get("size", ""),
+                "description": it.get("description", ""),
+                "posterUrl": it["posterUrl"],
+                "sourceId": it["sourceId"],
+                "sourceName": it["sourceName"],
+                "sources": [it["sourceName"]],
+                "mirrors": [],
+                "_seenUrls": set(),
+            }
+            if len(grouped) >= limit:
+                # Continua preenchendo mirrors apenas dos grupos já abertos
+                pass
+
+        entry = grouped.get(key)
+        if not entry:
+            continue
+        if it["titleId"] and it["titleId"] not in entry["titleIds"]:
+            entry["titleIds"].append(it["titleId"])
+        if it["sourceName"] not in entry["sources"]:
+            entry["sources"].append(it["sourceName"])
+        if not entry["posterUrl"] and it["posterUrl"]:
+            entry["posterUrl"] = it["posterUrl"]
+        if not entry["size"] and it.get("size"):
+            entry["size"] = it["size"]
+        for m in it.get("mirrors", []):
+            u = m.get("url", "")
+            if u and u not in entry["_seenUrls"]:
+                entry["_seenUrls"].add(u)
+                prefix = f"{it['sourceName']}" + (f" ({it['titleId']})" if it["titleId"] else "")
+                entry["mirrors"].append({"label": f"{prefix} — {m.get('label', 'Link')}", "url": u})
+
+    items_out = []
+    for entry in list(grouped.values())[:limit]:
+        entry.pop("_seenUrls", None)
+        entry["sourceName"] = ", ".join(entry["sources"])
+        entry["titleId"] = ", ".join(entry["titleIds"][:3])
+        items_out.append(entry)
+
+    return {"items": items_out, "totalIndexed": len(SOURCES_CACHE)}
 
 
 class SansaraHandler(BaseHTTPRequestHandler):

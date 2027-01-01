@@ -902,19 +902,25 @@ function renderDownloadsList() {
       const sizeText = job.totalBytes
         ? `${formatBytes(job.downloadedBytes)} / ${formatBytes(job.totalBytes)}`
         : formatBytes(job.downloadedBytes);
-      let statusLabel = `${job.percent}% • ${job.threadsUsed || 1} conexão(ões)`;
-      if (job.status === "extracting") statusLabel = "📦 Extraindo arquivos...";
-      if (job.status === "installing") statusLabel = "🚀 Enviando para o PS5...";
-      if (job.status === "completed") statusLabel = "✅ Concluído";
-      if (job.status === "error") statusLabel = `❌ Erro: ${job.error || "Falha"}`;
-      if (job.status === "cancelled") statusLabel = "⏹ Cancelado";
+      let statusLabel = `${job.percent}%`;
+      if (job.status === "extracting") statusLabel = "Extraindo arquivos...";
+      if (job.status === "installing") statusLabel = "Enviando para o PS5...";
+      if (job.status === "completed") statusLabel = "Concluído";
+      if (job.status === "needs_browser") statusLabel = "Abrir no navegador";
+      if (job.status === "error") statusLabel = `Erro: ${job.error || "Falha"}`;
+      if (job.status === "cancelled") statusLabel = "Cancelado";
 
       return `
       <div class="dl-job-card">
         <div class="dl-job-top">
           <div class="dl-job-name">${escapeHtml(job.filename)}</div>
           <div style="display:flex; gap:6px; align-items:center;">
-            <span class="pill ${job.status === "completed" ? "pill-green" : ""}">${escapeHtml(statusLabel)}</span>
+            <span class="meta-pill ${job.status === "completed" ? "ok" : job.status === "error" || job.status === "needs_browser" ? "err" : ""}">${escapeHtml(statusLabel)}</span>
+            ${
+              job.status === "needs_browser" && job.browserUrl
+                ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(job.browserUrl)}" target="_blank" rel="noopener noreferrer">Abrir link</a>`
+                : ""
+            }
             ${
               job.status === "downloading"
                 ? `<button class="btn btn-sm btn-danger" data-cancel-job="${escapeHtml(job.id)}">Cancelar</button>`
@@ -926,10 +932,11 @@ function renderDownloadsList() {
           <div class="dl-progress-fill" style="width:${job.percent || 0}%"></div>
         </div>
         <div class="dl-job-meta">
-          <span>${sizeText} • Velocidade: ${speedText}</span>
-          ${job.installedTarget ? `<span style="color:#6ee7b7">🎮 ${escapeHtml(job.installedTarget)}</span>` : ""}
-          ${job.extractedPath && !job.installedTarget ? `<span style="color:#6ee7b7">📦 Extraído automaticamente</span>` : ""}
-          ${job.note ? `<span style="color:#fcd34d">${escapeHtml(job.note)}</span>` : ""}
+          <span>${sizeText} • ${speedText}</span>
+          ${job.installedTarget ? `<span style="color:var(--ok)">${escapeHtml(job.installedTarget)}</span>` : ""}
+          ${job.extractedPath && !job.installedTarget ? `<span style="color:var(--ok)">Extraído em downloads/</span>` : ""}
+          ${job.error && job.status === "needs_browser" ? `<span style="color:var(--warn)">${escapeHtml(job.error)}</span>` : ""}
+          ${job.note ? `<span style="color:var(--warn)">${escapeHtml(job.note)}</span>` : ""}
         </div>
       </div>
     `;
