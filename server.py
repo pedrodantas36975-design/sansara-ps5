@@ -295,18 +295,20 @@ def probe_single_url(url: str) -> dict:
             is_html_page = "text/html" in content_type and not test_url.endswith("/releases")
             if is_html_page:
                 preview = chunk[:16384].decode("utf-8", errors="ignore").lower()
-                if any(marker in preview for marker in DEAD_HTML_MARKERS):
-                    return {
-                        "url": url,
-                        "ok": False,
-                        "status": 404,
-                        "latencyMs": latency_ms,
-                        "speedKbps": 0,
-                        "resumable": False,
-                        "sizeBytes": 0,
-                        "score": 0,
-                        "error": "Arquivo removido ou expirado no hoster",
-                    }
+                is_dead_html = any(marker in preview for marker in DEAD_HTML_MARKERS)
+                return {
+                    "url": url,
+                    "finalUrl": resp.geturl(),
+                    "ok": False,
+                    "status": 404 if is_dead_html else status,
+                    "latencyMs": latency_ms,
+                    "speedKbps": 0,
+                    "resumable": False,
+                    "sizeBytes": 0,
+                    "isDirect": False,
+                    "score": 0,
+                    "error": "Arquivo removido ou expirado" if is_dead_html else "Página web (não é link direto)",
+                }
 
             score = 1000.0
             score += min(speed_kbps, 20000) * 0.25
