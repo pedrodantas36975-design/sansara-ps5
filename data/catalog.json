@@ -1,0 +1,205 @@
+{
+  "categories": [
+    { "id": "payloads", "name": "Payloads", "icon": "⚡" },
+    { "id": "homebrew", "name": "Homebrew", "icon": "🎮" },
+    { "id": "ferramentas", "name": "Ferramentas", "icon": "🛠️" },
+    { "id": "loaders", "name": "Loaders & Exploits", "icon": "🔓" },
+    { "id": "meus-links", "name": "Meus Links", "icon": "📦" }
+  ],
+  "items": [
+    {
+      "id": "etahen",
+      "title": "etaHEN (All-in-One)",
+      "subtitle": "HEN completo com kstuff, Toolbox, FTP, ELF Loader e DPI",
+      "category": "payloads",
+      "version": "v2.0b+",
+      "firmware": "3.xx – 7.xx",
+      "size": "~2.5 MB",
+      "author": "LightningMods",
+      "favorite": true,
+      "featured": true,
+      "downloads": 12,
+      "tags": ["HEN", "kstuff", "Toolbox", "Essencial"],
+      "notes": "Payload principal All-in-One para PS5. Ativa Toolbox nas configurações, suporte a kstuff e servidor FTP na porta 2121.",
+      "mirrors": [
+        {
+          "label": "GitHub Releases (Oficial)",
+          "url": "https://github.com/etaHEN/etaHEN/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T08:00:00Z"
+    },
+    {
+      "id": "itemzflow",
+      "title": "Itemzflow Game Manager",
+      "subtitle": "Gerenciador de apps, backups e launcher homebrew para PS5",
+      "category": "homebrew",
+      "version": "v1.09+",
+      "firmware": "3.xx – 7.xx",
+      "size": "~45 MB",
+      "author": "LightningMods",
+      "favorite": true,
+      "featured": true,
+      "downloads": 9,
+      "tags": ["Launcher", "PKG", "Gerenciador"],
+      "notes": "Interface completa para organizar, lançar e gerenciar aplicativos homebrew e backups no PS5.",
+      "mirrors": [
+        {
+          "label": "GitHub Releases (Oficial)",
+          "url": "https://github.com/LightningMods/Itemzflow/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:50:00Z"
+    },
+    {
+      "id": "prosperostore",
+      "title": "ProsperoStore",
+      "subtitle": "Loja de homebrews nativa para PS5 (compatível com FW recentes)",
+      "category": "homebrew",
+      "version": "v1.000.124",
+      "firmware": "3.xx – 14.xx",
+      "size": "~15 MB",
+      "author": "darkxex",
+      "favorite": true,
+      "featured": true,
+      "downloads": 10,
+      "tags": ["Store", "Homebrew", "FW 14.xx"],
+      "notes": "Loja nativa para instalar e atualizar homebrews direto no PS5 via /data/homebrew.",
+      "mirrors": [
+        {
+          "label": "Download Direto (GitHub Release)",
+          "url": "https://github.com/darkxex/ProsperoStore/releases/download/v1.000.124/PPSA99000.zip",
+          "host": "GitHub"
+        },
+        {
+          "label": "GitHub Releases (Todas Versões)",
+          "url": "https://github.com/darkxex/ProsperoStore/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:45:00Z"
+    },
+    {
+      "id": "pegasus-dl",
+      "title": "Pegasus DL+",
+      "subtitle": "Cliente homebrew de downloads diretos e nuvem no PS5",
+      "category": "homebrew",
+      "version": "2.0.12",
+      "firmware": "3.xx – 14.xx",
+      "size": "~18 MB",
+      "author": "pegasus-ps5",
+      "favorite": true,
+      "featured": false,
+      "downloads": 8,
+      "tags": ["Store", "Downloads", "ffpfsc"],
+      "notes": "Aplicativo homebrew para navegar catálogos, gerenciar fila de downloads e extração diretamente no console.",
+      "mirrors": [
+        {
+          "label": "Download Direto (PPSA99998.ffpfsc)",
+          "url": "https://github.com/pegasus-ps5/pegasus-dl/releases/download/native-v2.0.12/PPSA99998.ffpfsc",
+          "host": "GitHub"
+        },
+        {
+          "label": "GitHub Releases",
+          "url": "https://github.com/pegasus-ps5/pegasus-dl/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:40:00Z"
+    },
+    {
+      "id": "pkg-folderizer",
+      "title": "PKG Folderizer",
+      "subtitle": "Converte arquivos .pkg/.ffpkg direto no PS5 para pasta ShadowMount+",
+      "category": "ferramentas",
+      "version": "01.101.000",
+      "firmware": "3.xx – 14.xx",
+      "size": "~10 MB",
+      "author": "desstannsoftware",
+      "favorite": false,
+      "featured": false,
+      "downloads": 7,
+      "tags": ["PKG", "ShadowMount+", "Conversor"],
+      "notes": "Resolve o problema de pacotes .pkg/.ffpkg convertendo-os para formato de pasta compatível com ShadowMount+ direto no PS5.",
+      "mirrors": [
+        {
+          "label": "Download Direto (PPSA99180.zip)",
+          "url": "https://github.com/desstannsoftware/ps5-pkg-folderizer/releases/download/01.101.000/PPSA99180.zip",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:35:00Z"
+    },
+    {
+      "id": "ps5-kstuff",
+      "title": "ps5-kstuff",
+      "subtitle": "Suporte a fPKG e patches de kernel para firmwares compatíveis",
+      "category": "payloads",
+      "version": "Latest",
+      "firmware": "3.xx – 7.xx",
+      "size": "~1.2 MB",
+      "author": "sleirsgoevy / EchoStretch",
+      "favorite": false,
+      "featured": false,
+      "downloads": 6,
+      "tags": ["Kernel", "fPKG", "Payload"],
+      "notes": "Habilita execução de pacotes fPKG e desbloqueios em nível de kernel quando não usado via etaHEN.",
+      "mirrors": [
+        {
+          "label": "GitHub Releases",
+          "url": "https://github.com/EchoStretch/kstuff/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:30:00Z"
+    },
+    {
+      "id": "ps5-elf-loader",
+      "title": "PS5 Payload ELF Loader",
+      "subtitle": "Servidor ELF na porta 9021 para envio de payloads via rede",
+      "category": "loaders",
+      "version": "Latest",
+      "firmware": "3.xx – 14.xx",
+      "size": "< 1 MB",
+      "author": "john-tornblom",
+      "favorite": false,
+      "featured": false,
+      "downloads": 5,
+      "tags": ["ELF", "Porta 9021", "SDK"],
+      "notes": "Loader leve e estável para executar payloads .elf enviados do PC/Mac para o PS5 pela rede local.",
+      "mirrors": [
+        {
+          "label": "GitHub Releases",
+          "url": "https://github.com/ps5-payload-dev/elfldr/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:20:00Z"
+    },
+    {
+      "id": "ps5-ftpsrv",
+      "title": "ftpsrv (PS5 FTP Server)",
+      "subtitle": "Servidor FTP rápido e minimalista para transferência de arquivos",
+      "category": "ferramentas",
+      "version": "Latest",
+      "firmware": "Todos",
+      "size": "< 1 MB",
+      "author": "ps5-payload-dev",
+      "favorite": false,
+      "featured": false,
+      "downloads": 7,
+      "tags": ["FTP", "Transferência", "Rede"],
+      "notes": "Permite acessar o armazenamento interno e USB do PS5 via FTP (porta 2121).",
+      "mirrors": [
+        {
+          "label": "GitHub Releases",
+          "url": "https://github.com/ps5-payload-dev/ftpsrv/releases",
+          "host": "GitHub"
+        }
+      ],
+      "createdAt": "2027-01-01T07:10:00Z"
+    }
+  ]
+}

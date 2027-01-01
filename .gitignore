@@ -1,0 +1,8 @@
+# Arquivos locais de usuário, downloads e catálogos externos
+downloads/
+data/sources/
+data/sources.json
+*.part
+.DS_Store
+__pycache__/
+*.pyc
